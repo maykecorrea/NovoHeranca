@@ -8,7 +8,23 @@ import {
 } from "@/components/ui/sidebar";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Archive, Users, Settings, Shield, PanelLeft, Video, Mic, CalendarClock, ShieldCheck, Camera, Smartphone, Gift } from "lucide-react";
+import {
+  Archive,
+  Users,
+  Settings,
+  Shield,
+  PanelLeft,
+  CalendarClock,
+  ShieldCheck,
+  Camera,
+  Smartphone,
+  Gift,
+  Bot,
+  TreePine,
+  MessageCircle,
+  HeartHandshake,
+  Plug,
+} from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar"; // Importar o hook
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -29,6 +45,11 @@ const links: LinkItem[] = [
   { href: "/dashboard/mobile-record", label: "Gravação Celular", icon: Smartphone, mobileOnly: true },
   { href: "/dashboard/calendar", label: "Agendamentos", icon: CalendarClock },
   { href: "/dashboard/recipients", label: "Herdeiros Digitais", icon: Users },
+  { href: "/dashboard/avatar-digital", label: "Avatar Digital (Clone)", icon: Bot },
+  { href: "/dashboard/arvore-genealogica", label: "Árvore Genealógica", icon: TreePine },
+  { href: "/dashboard/avatar-chat", label: "Chat com Avatares", icon: MessageCircle },
+  { href: "/dashboard/circulo-familiar", label: "Círculo Familiar", icon: HeartHandshake },
+  { href: "/dashboard/integracoes", label: "WhatsApp & APIs IA", icon: Plug },
   { href: "/dashboard/settings", label: "Configurações", icon: Settings },
   { href: "/dashboard/2factor", label: "2Factor", icon: ShieldCheck },
   { href: "/dashboard/subscription", label: "Assinatura", icon: Shield },
