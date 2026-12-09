@@ -133,6 +133,7 @@ export function AvatarWizard({
 }: AvatarWizardProps) {
   const { toast } = useToast();
   const [step, setStep] = useState(1);
+  const wizardTopRef = useRef<HTMLDivElement>(null);
 
   // Clone draft state
   const [cloneId, setCloneId] = useState(initialClone?.id || `clone_${Date.now()}`);
@@ -169,6 +170,7 @@ export function AvatarWizard({
   const [isInterviewRec, setIsInterviewRec] = useState(false);
   const interviewRecRef = useRef<MediaRecorder | null>(null);
   const interviewChunksRef = useRef<Blob[]>([]);
+  const interviewScrollRef = useRef<HTMLDivElement>(null);
   const interviewEndRef = useRef<HTMLDivElement>(null);
 
   const [selfNickname, setSelfNickname] = useState(initialClone?.selfNickname || '');
@@ -212,6 +214,7 @@ export function AvatarWizard({
   const [sendingChat, setSendingChat] = useState(false);
   const [customCalibrateNote, setCustomCalibrateNote] = useState('');
   const [calibrating, setCalibrating] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   // Step 5 state (WhatsApp Activation)
@@ -225,6 +228,30 @@ export function AvatarWizard({
 
   const resolvedRelationship =
     relationship === 'Outro' && customRelationship.trim() ? customRelationship.trim() : relationship;
+
+  // Always return to the top of the wizard whenever the user advances or goes back a step
+  useEffect(() => {
+    const scrollPageToTop = () => {
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
+      let parent: HTMLElement | null = wizardTopRef.current?.parentElement || null;
+      while (parent) {
+        if (parent.scrollTop > 0) {
+          parent.scrollTop = 0;
+        }
+        parent = parent.parentElement;
+      }
+    };
+
+    scrollPageToTop();
+    const raf = typeof window !== 'undefined' ? window.requestAnimationFrame(scrollPageToTop) : 0;
+    return () => {
+      if (raf && typeof window !== 'undefined') window.cancelAnimationFrame(raf);
+    };
+  }, [step]);
 
   // Check ElevenLabs status when entering Step 3
   useEffect(() => {
@@ -246,11 +273,21 @@ export function AvatarWizard({
   }, [step, settings.elevenlabsKey, elevenKeyInput]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTo({
+        top: chatScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
   }, [chatMessages]);
 
   useEffect(() => {
-    interviewEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (interviewScrollRef.current) {
+      interviewScrollRef.current.scrollTo({
+        top: interviewScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
   }, [interviewChat, sendingInterview]);
 
   const currentSlots: PersonalitySlots = {
@@ -1032,7 +1069,7 @@ export function AvatarWizard({
   ];
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div ref={wizardTopRef} className="space-y-6 max-w-5xl mx-auto">
       {/* Header & Progress Stepper */}
       <div className="flex items-center justify-between gap-4">
         <div>
@@ -1387,7 +1424,10 @@ export function AvatarWizard({
                   )}
 
                   {/* Mensagens da Conversa Fluida */}
-                  <div className="flex-1 p-4 space-y-3 overflow-y-auto min-h-[340px] max-h-[440px] bg-background/60">
+                  <div
+                    ref={interviewScrollRef}
+                    className="flex-1 p-4 space-y-3 overflow-y-auto min-h-[340px] max-h-[440px] bg-background/60"
+                  >
                     {interviewChat.map((msg) => {
                       const isUser = msg.role === 'user';
                       return (
@@ -2082,7 +2122,7 @@ export function AvatarWizard({
                 </div>
               </div>
 
-              <div className="flex-1 p-4 overflow-y-auto space-y-3">
+              <div ref={chatScrollRef} className="flex-1 p-4 overflow-y-auto space-y-3">
                 {chatMessages.map((msg) => {
                   const isUser = msg.sender === 'user';
                   return (
