@@ -263,9 +263,9 @@ function buildPBRTextures() {
   const fbCtx = folBumpCanvas.getContext('2d')!;
 
   const fBaseGrad = fCtx2.createRadialGradient(256, 256, 60, 256, 256, 340);
-  fBaseGrad.addColorStop(0, '#1a5c34');
-  fBaseGrad.addColorStop(0.6, '#124728');
-  fBaseGrad.addColorStop(1, '#0d361e');
+  fBaseGrad.addColorStop(0, '#164a32');
+  fBaseGrad.addColorStop(0.6, '#103825');
+  fBaseGrad.addColorStop(1, '#0b291b');
   fCtx2.fillStyle = fBaseGrad;
   fCtx2.fillRect(0, 0, 512, 512);
 
@@ -286,15 +286,15 @@ function buildPBRTextures() {
   };
 
   const leafColors = [
+    '#0d3b25',
     '#14532d',
-    '#15803d',
-    '#16a34a',
-    '#22c55e',
-    '#4ade80',
-    '#65a30d',
-    '#84cc16',
-    '#a3e635',
-    '#f59e0b',
+    '#1b6b3a',
+    '#237a45',
+    '#2f8f53',
+    '#3f9d5a',
+    '#52a862',
+    '#79ad52',
+    '#c68a2b',
   ];
 
   for (let i = 0; i < 1100; i++) {
@@ -728,6 +728,19 @@ export function GenealogicalTree3D({
       .slice(0, 10);
   }, [searchQuery, activeFamily]);
 
+  const computeTreeCameraFrame = useCallback((aspectRatio: number) => {
+    const safeAspect = Math.max(aspectRatio || 1.6, 0.72);
+    const vFovRad = THREE.MathUtils.degToRad(40);
+    const tanHalfV = Math.tan(vFovRad / 2);
+    // Fit entire tree (mound y=-0.7 to crown y=48.5) plus clean breathing room for the sleek top bar
+    const fitHeightZ = 59.5 / (2 * tanHalfV);
+    const fitWidthZ = 66.0 / (2 * tanHalfV * safeAspect);
+    return {
+      targetY: 25.4,
+      camZ: Math.max(fitHeightZ, fitWidthZ),
+    };
+  }, []);
+
   const resetCameraView = useCallback(() => {
     setActiveFruitIndex(null);
     activeFruitIndexRef.current = null;
@@ -737,17 +750,16 @@ export function GenealogicalTree3D({
     const container = containerRef.current;
     if (!cam || !ctrl) return;
     const aspect = (container?.clientWidth || 1000) / (container?.clientHeight || 640) || 1.6;
-    const targetY = 22.5;
-    const targetZ = Math.max(72.0, 68.0 / aspect);
+    const { targetY, camZ } = computeTreeCameraFrame(aspect);
     flyAnimRef.current = {
       startTime: performance.now(),
       duration: 850,
       startCam: cam.position.clone(),
-      endCam: new THREE.Vector3(0, targetY, targetZ),
+      endCam: new THREE.Vector3(0, targetY, camZ),
       startTarget: ctrl.target.clone(),
       endTarget: new THREE.Vector3(0, targetY, 0),
     };
-  }, []);
+  }, [computeTreeCameraFrame]);
 
   const flyToFruit = useCallback((fruitIndex: number) => {
     const fruit = fruitsRef.current[fruitIndex];
@@ -810,17 +822,16 @@ export function GenealogicalTree3D({
     const container = containerRef.current;
     if (!container) return;
 
-    const width = container.clientWidth || 900;
+    const width = container.clientWidth || 960;
     const height = container.clientHeight || 620;
-    const aspect = width / height || 1.5;
+    const aspect = width / height || 1.55;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x0d1726, 130, 290);
+    scene.fog = new THREE.Fog(0x09131f, 145, 310);
     sceneRef.current = scene;
 
-    const initialCamY = 22.5;
-    const initialCamZ = Math.max(72.0, 68.0 / aspect);
-    const camera = new THREE.PerspectiveCamera(44, aspect, 0.1, 1000);
+    const { targetY: initialCamY, camZ: initialCamZ } = computeTreeCameraFrame(aspect);
+    const camera = new THREE.PerspectiveCamera(40, aspect, 0.1, 1000);
     camera.position.set(0, initialCamY, initialCamZ);
     cameraRef.current = camera;
 
@@ -829,17 +840,17 @@ export function GenealogicalTree3D({
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
+    renderer.toneMappingExposure = 1.04;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Soft studio IBL environment so PBR oak bark, foliage, and golden acorns catch natural light
+    // Subtle studio IBL so bark, leaves, and golden acorns keep natural contrast without washing out
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     if ('environmentIntensity' in scene) {
-      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.52;
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.24;
     }
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -857,28 +868,28 @@ export function GenealogicalTree3D({
     controls.enableZoom = true;
     controlsRef.current = controls;
 
-    // Golden-Hour Sanctuary Lighting (calibrated for Three.js r187 physical light units)
-    scene.add(new THREE.AmbientLight(0xe2f0ff, 0.65));
-    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x3f623d, 1.9));
+    // Sculpted Editorial Golden-Hour Lighting (rich 3D volume, zero neon washout)
+    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.22));
+    scene.add(new THREE.HemisphereLight(0xfef3c7, 0x102419, 0.95));
 
-    const keySun = new THREE.DirectionalLight(0xfff1d6, 2.85);
-    keySun.position.set(22, 36, 36);
+    const keySun = new THREE.DirectionalLight(0xfff1d6, 1.95);
+    keySun.position.set(26, 38, 30);
     scene.add(keySun);
 
-    const fillSun = new THREE.DirectionalLight(0xdbeafe, 1.55);
-    fillSun.position.set(-24, 24, 28);
+    const fillSun = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    fillSun.position.set(-28, 18, 22);
     scene.add(fillSun);
 
-    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 3.4, 65, 0.6);
-    goldenCanopyLight.position.set(0, 19.5, 8.0);
+    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 1.85, 58, 0.7);
+    goldenCanopyLight.position.set(0, 18.5, 7.5);
     scene.add(goldenCanopyLight);
 
-    const heartCoreLight = new THREE.PointLight(0xf59e0b, 3.0, 50, 0.6);
-    heartCoreLight.position.set(0, 8.0, 6.5);
+    const heartCoreLight = new THREE.PointLight(0xf59e0b, 1.65, 44, 0.7);
+    heartCoreLight.position.set(0, 7.5, 6.0);
     scene.add(heartCoreLight);
 
-    const foliageBacklight = new THREE.DirectionalLight(0xa7f3d0, 1.85);
-    foliageBacklight.position.set(-14, 38, -28);
+    const foliageBacklight = new THREE.DirectionalLight(0x6ee7b7, 1.15);
+    foliageBacklight.position.set(-10, 40, -30);
     scene.add(foliageBacklight);
 
     // Build Procedural Oak Tree
@@ -888,58 +899,58 @@ export function GenealogicalTree3D({
     const barkMat = new THREE.MeshStandardMaterial({
       map: pbr.barkAlbedo,
       bumpMap: pbr.barkBump,
-      bumpScale: 0.22,
-      color: 0xe6b88a,
-      roughness: 0.76,
+      bumpScale: 0.24,
+      color: 0xa47148,
+      roughness: 0.84,
       metalness: 0.04,
-      emissive: 0x2b1709,
-      emissiveIntensity: 0.26,
+      emissive: 0x1a0d05,
+      emissiveIntensity: 0.14,
       side: THREE.DoubleSide,
     });
     const sunlitFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.18,
-      color: 0xb7f29b,
-      roughness: 0.56,
-      metalness: 0.04,
-      emissive: 0x13381d,
-      emissiveIntensity: 0.24,
+      bumpScale: 0.16,
+      color: 0x4ea36a,
+      roughness: 0.72,
+      metalness: 0.02,
+      emissive: 0x071e12,
+      emissiveIntensity: 0.07,
     });
     const deepFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.16,
-      color: 0x6ec972,
-      roughness: 0.72,
-      metalness: 0.03,
-      emissive: 0x0c2916,
-      emissiveIntensity: 0.2,
+      bumpScale: 0.14,
+      color: 0x2a6b48,
+      roughness: 0.86,
+      metalness: 0.02,
+      emissive: 0x04140c,
+      emissiveIntensity: 0.06,
     });
     const oliveFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.16,
-      color: 0xdef07d,
-      roughness: 0.6,
-      metalness: 0.05,
-      emissive: 0x24330c,
-      emissiveIntensity: 0.22,
+      bumpScale: 0.14,
+      color: 0x6ea858,
+      roughness: 0.68,
+      metalness: 0.03,
+      emissive: 0x0c1e0a,
+      emissiveIntensity: 0.06,
     });
     const goldenAcornMat = new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
-      roughness: 0.2,
-      metalness: 0.85,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.72,
+      roughness: 0.22,
+      metalness: 0.86,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.55,
     });
-    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2a, roughness: 0.8, metalness: 0.06 });
+    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.82, metalness: 0.06 });
     const runeStoneMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.85,
-      metalness: 0.1,
-      emissive: 0x1e293b,
-      emissiveIntensity: 0.24,
+      color: 0x475569,
+      roughness: 0.88,
+      metalness: 0.08,
+      emissive: 0x0f172a,
+      emissiveIntensity: 0.16,
       bumpMap: pbr.barkBump,
       bumpScale: 0.08,
     });
@@ -950,11 +961,11 @@ export function GenealogicalTree3D({
       map: pbr.mossAlbedo,
       bumpMap: pbr.barkBump,
       bumpScale: 0.14,
-      color: 0x7bc474,
-      roughness: 0.86,
-      metalness: 0.04,
-      emissive: 0x0f2b18,
-      emissiveIntensity: 0.22,
+      color: 0x417a54,
+      roughness: 0.92,
+      metalness: 0.03,
+      emissive: 0x06190e,
+      emissiveIntensity: 0.08,
     });
     const moundMesh = new THREE.Mesh(moundGeo, moundMat);
     moundMesh.position.y = -0.32;
@@ -1028,46 +1039,45 @@ export function GenealogicalTree3D({
     canopyGroupRef.current = canopyGroup;
 
     const foliageDomes: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
-      { x: -20, y: 7.5, z: -0.95, r: 4.5, mat: oliveFoliageMat }, { x: 20, y: 7.5, z: -0.95, r: 4.5, mat: oliveFoliageMat },
-      { x: -13, y: 6.5, z: -0.9, r: 5.0, mat: deepFoliageMat }, { x: 13, y: 6.5, z: -0.9, r: 5.0, mat: deepFoliageMat },
-      { x: -6, y: 6.0, z: -0.85, r: 5.2, mat: sunlitFoliageMat }, { x: 6, y: 6.0, z: -0.85, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 5.8, z: -0.85, r: 5.4, mat: deepFoliageMat },
+      { x: -20.5, y: 8.4, z: -1.1, r: 4.5, mat: oliveFoliageMat }, { x: 20.5, y: 8.4, z: -1.1, r: 4.5, mat: oliveFoliageMat },
+      { x: -13.5, y: 7.8, z: -1.25, r: 5.0, mat: deepFoliageMat }, { x: 13.5, y: 7.8, z: -1.25, r: 5.0, mat: deepFoliageMat },
+      { x: -6.8, y: 8.4, z: -1.45, r: 4.8, mat: sunlitFoliageMat }, { x: 6.8, y: 8.4, z: -1.45, r: 4.8, mat: sunlitFoliageMat },
 
-      { x: -23.5, y: 11.5, z: -1.15, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 11.5, z: -1.15, r: 4.8, mat: oliveFoliageMat },
-      { x: -16, y: 11.0, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 11.0, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
-      { x: -8, y: 10.6, z: -0.95, r: 5.5, mat: deepFoliageMat }, { x: 8, y: 10.6, z: -0.95, r: 5.5, mat: deepFoliageMat },
-      { x: 0, y: 10.4, z: -0.95, r: 5.8, mat: sunlitFoliageMat },
+      { x: -23.5, y: 12.2, z: -1.25, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 12.2, z: -1.25, r: 4.8, mat: oliveFoliageMat },
+      { x: -16, y: 11.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 11.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
+      { x: -8, y: 11.2, z: -1.25, r: 5.4, mat: deepFoliageMat }, { x: 8, y: 11.2, z: -1.25, r: 5.4, mat: deepFoliageMat },
+      { x: 0, y: 11.8, z: -1.55, r: 5.5, mat: deepFoliageMat },
 
-      { x: -25, y: 15.5, z: -1.15, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 15.5, z: -1.15, r: 5.0, mat: oliveFoliageMat },
-      { x: -17, y: 15.0, z: -1.05, r: 5.5, mat: sunlitFoliageMat }, { x: 17, y: 15.0, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
-      { x: -8.5, y: 14.8, z: -0.98, r: 5.6, mat: deepFoliageMat }, { x: 8.5, y: 14.8, z: -0.98, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 14.6, z: -1.0, r: 6.0, mat: deepFoliageMat },
+      { x: -25, y: 16.0, z: -1.3, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 16.0, z: -1.3, r: 5.0, mat: oliveFoliageMat },
+      { x: -17, y: 15.4, z: -1.05, r: 5.5, mat: sunlitFoliageMat }, { x: 17, y: 15.4, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
+      { x: -8.5, y: 15.2, z: -1.2, r: 5.6, mat: deepFoliageMat }, { x: 8.5, y: 15.2, z: -1.2, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 15.0, z: -1.35, r: 6.0, mat: deepFoliageMat },
 
-      { x: -24, y: 20.5, z: -1.1, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 20.5, z: -1.1, r: 4.8, mat: oliveFoliageMat },
-      { x: -15.5, y: 20.0, z: -1.0, r: 5.4, mat: sunlitFoliageMat }, { x: 15.5, y: 20.0, z: -1.0, r: 5.4, mat: sunlitFoliageMat },
-      { x: -7, y: 19.4, z: -0.92, r: 5.6, mat: deepFoliageMat }, { x: 7, y: 19.4, z: -0.92, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 19.2, z: -0.95, r: 5.8, mat: sunlitFoliageMat },
+      { x: -24, y: 20.8, z: -1.2, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 20.8, z: -1.2, r: 4.8, mat: oliveFoliageMat },
+      { x: -15.5, y: 20.2, z: -0.95, r: 5.4, mat: sunlitFoliageMat }, { x: 15.5, y: 20.2, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
+      { x: -7, y: 19.6, z: -1.15, r: 5.6, mat: deepFoliageMat }, { x: 7, y: 19.6, z: -1.15, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 19.5, z: -1.0, r: 5.8, mat: sunlitFoliageMat },
 
-      { x: -20, y: 25.0, z: -1.05, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.0, z: -1.05, r: 4.6, mat: oliveFoliageMat },
-      { x: -12, y: 24.5, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 12, y: 24.5, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
-      { x: -5, y: 24.0, z: -0.9, r: 5.4, mat: deepFoliageMat }, { x: 5, y: 24.0, z: -0.9, r: 5.4, mat: deepFoliageMat },
-      { x: 0, y: 24.0, z: -0.92, r: 5.6, mat: deepFoliageMat },
+      { x: -20, y: 25.2, z: -1.15, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.2, z: -1.15, r: 4.6, mat: oliveFoliageMat },
+      { x: -12, y: 24.7, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 12, y: 24.7, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
+      { x: -5, y: 24.2, z: -1.15, r: 5.4, mat: deepFoliageMat }, { x: 5, y: 24.2, z: -1.15, r: 5.4, mat: deepFoliageMat },
+      { x: 0, y: 24.2, z: -1.1, r: 5.6, mat: deepFoliageMat },
 
-      { x: -16, y: 30.5, z: -0.98, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 30.5, z: -0.98, r: 4.8, mat: oliveFoliageMat },
+      { x: -16, y: 30.5, z: -1.05, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 30.5, z: -1.05, r: 4.8, mat: oliveFoliageMat },
       { x: -8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat }, { x: 8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 32.0, z: -0.88, r: 5.4, mat: sunlitFoliageMat },
+      { x: 0, y: 32.0, z: -0.85, r: 5.4, mat: sunlitFoliageMat },
 
       { x: -12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat }, { x: 12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat },
-      { x: -5.5, y: 37.0, z: -0.95, r: 5.4, mat: sunlitFoliageMat }, { x: 5.5, y: 37.0, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
-      { x: 0, y: 38.0, z: -0.92, r: 5.8, mat: deepFoliageMat },
+      { x: -5.5, y: 37.0, z: -0.92, r: 5.4, mat: sunlitFoliageMat }, { x: 5.5, y: 37.0, z: -0.92, r: 5.4, mat: sunlitFoliageMat },
+      { x: 0, y: 38.0, z: -1.05, r: 5.8, mat: deepFoliageMat },
 
-      { x: -8.5, y: 41.5, z: -1.02, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.02, r: 4.8, mat: oliveFoliageMat },
-      { x: -4.0, y: 42.8, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 4.0, y: 42.8, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 43.8, z: -0.9, r: 5.6, mat: sunlitFoliageMat },
+      { x: -8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat },
+      { x: -4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat }, { x: 4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 43.6, z: -0.85, r: 5.6, mat: sunlitFoliageMat },
     ];
 
     foliageDomes.forEach((d, idx) => {
-      const geo = new THREE.SphereGeometry(d.r, 24, 18);
+      const geo = new THREE.SphereGeometry(d.r, 26, 20);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const vx = p.getX(i);
@@ -1075,14 +1085,15 @@ export function GenealogicalTree3D({
         const vz = p.getZ(i);
         const wave =
           1.0 +
-          Math.sin(vx * 0.85 + idx * 1.3) * Math.cos(vy * 0.85 + vz * 0.75) * 0.12 +
-          Math.sin(vx * 2.2 + vy * 1.8) * Math.sin(vz * 2.2 + idx) * 0.06;
-        p.setXYZ(i, vx * wave, vy * wave * 0.92, vz * wave);
+          Math.sin(vx * 0.72 + idx * 1.3) * Math.cos(vy * 0.72 + vz * 0.65) * 0.1 +
+          Math.sin(vx * 1.9 + vy * 1.5) * Math.sin(vz * 1.9 + idx) * 0.045;
+        p.setXYZ(i, vx * wave, vy * wave * 0.9, vz * wave);
       }
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, d.mat);
-      m.position.set(d.x, d.y, d.z - 0.9);
-      m.scale.set(1.0, 0.88, 0.44);
+      const depthJitter = ((idx % 5) - 2) * 0.35;
+      m.position.set(d.x, d.y, d.z - 0.95 + depthJitter);
+      m.scale.set(1.06, 0.88, 0.56);
       canopyGroup.add(m);
     });
 
@@ -1195,14 +1206,24 @@ export function GenealogicalTree3D({
     container.addEventListener('pointerdown', onPointerDown);
 
     const onResize = () => {
-      if (!container.clientWidth) return;
+      if (!container.clientWidth || !container.clientHeight) return;
       const w = container.clientWidth;
-      const h = container.clientHeight || 620;
+      const h = container.clientHeight;
       renderer.setSize(w, h);
-      camera.aspect = w / h;
+      const nextAspect = w / h;
+      camera.aspect = nextAspect;
       camera.updateProjectionMatrix();
+      if (activeFruitIndexRef.current === null && !flyAnimRef.current) {
+        const { targetY, camZ } = computeTreeCameraFrame(nextAspect);
+        camera.position.set(0, targetY, camZ);
+        controls.target.set(0, targetY, 0);
+        controls.update();
+      }
     };
     window.addEventListener('resize', onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+    resizeObserver?.observe(container);
 
     // Animation loop
     let animId = 0;
@@ -1221,27 +1242,27 @@ export function GenealogicalTree3D({
       controls.update();
 
       const time = Date.now() * 0.0014;
-      goldenCanopyLight.intensity = 3.2 + Math.sin(time * 1.3) * 0.35;
-      heartCoreLight.intensity = 2.8 + Math.sin(time * 1.6) * 0.35;
+      goldenCanopyLight.intensity = 1.85 + Math.sin(time * 1.3) * 0.22;
+      heartCoreLight.intensity = 1.65 + Math.sin(time * 1.6) * 0.22;
 
-      livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.015;
-      livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.01;
-      livingTreeGroup.rotation.y = Math.sin(time * 0.42) * 0.012;
+      livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.012;
+      livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.008;
+      livingTreeGroup.rotation.y = Math.sin(time * 0.42) * 0.01;
 
-      canopyGroup.rotation.z = Math.sin(time * 0.95 + 0.4) * 0.008;
-      canopyGroup.position.y = Math.sin(time * 1.25) * 0.03;
+      canopyGroup.rotation.z = Math.sin(time * 0.95 + 0.4) * 0.006;
+      canopyGroup.position.y = Math.sin(time * 1.25) * 0.025;
 
-      sparksSystem.rotation.y = time * 0.04;
+      sparksSystem.rotation.y = time * 0.035;
 
       if (soulWebLinesRef.current) {
         const mat = soulWebLinesRef.current.material as THREE.LineBasicMaterial;
-        mat.opacity = 0.25 + Math.sin(time * 2.2) * 0.1;
+        mat.opacity = 0.28 + Math.sin(time * 2.2) * 0.09;
       }
 
       fruitsRef.current.forEach((f) => {
         if (!f.isHovered) {
           const ph = f.baseX * 0.28 + f.baseY * 0.18;
-          f.mesh.position.y = f.baseY + Math.sin(time * 1.35 + ph) * 0.035;
+          f.mesh.position.y = f.baseY + Math.sin(time * 1.35 + ph) * 0.03;
         }
       });
 
@@ -1254,12 +1275,13 @@ export function GenealogicalTree3D({
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', onResize);
+      resizeObserver?.disconnect();
       controls.dispose();
       envRT.dispose();
       pmremGenerator.dispose();
       renderer.dispose();
     };
-  }, [flyToFruit]);
+  }, [flyToFruit, computeTreeCameraFrame]);
 
   // Rebuild fruit cards whenever family members or guardian change
   useEffect(() => {
@@ -1409,129 +1431,136 @@ export function GenealogicalTree3D({
   const allAfter = focusedPos !== -1 ? orderedLineage.slice(focusedPos + 1) : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* 3D CANVAS SHELL */}
       <div
-        className="relative w-full h-[560px] sm:h-[660px] rounded-3xl overflow-hidden border border-primary/25 shadow-2xl"
+        className="relative w-full h-[calc(100vh-118px)] min-h-[540px] max-h-[760px] rounded-3xl overflow-hidden border border-white/10 shadow-2xl"
         style={{
           background:
-            'radial-gradient(ellipse 80% 70% at 50% 42%, #1d3548 0%, #102033 46%, #091220 82%, #060b14 100%)',
+            'radial-gradient(ellipse 78% 68% at 50% 48%, #152838 0%, #0d1a29 48%, #07101b 82%, #050911 100%)',
         }}
       >
-        {/* Warm golden-hour sky halo behind the canopy */}
+        {/* Subtle golden-hour sanctuary halo behind the oak */}
         <div
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              'radial-gradient(circle at 52% 38%, rgba(251, 191, 36, 0.22) 0%, rgba(52, 211, 153, 0.08) 36%, rgba(0, 0, 0, 0) 68%)',
+              'radial-gradient(circle at 50% 44%, rgba(251, 191, 36, 0.14) 0%, rgba(16, 185, 129, 0.06) 36%, rgba(0, 0, 0, 0) 68%)',
           }}
         />
-        {/* Top-Left Title */}
-        <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none max-w-[230px] sm:max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
-          <div className="flex items-center gap-2 mb-1">
-            <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider backdrop-blur-sm">
-              Minha Herança Digital
-            </Badge>
-            <span className="text-xs text-amber-300 font-medium">
-              {activeFamily.length} membro{activeFamily.length === 1 ? '' : 's'} na árvore
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight">Árvore Genealógica 3D</h2>
-          <p className="hidden sm:block text-xs text-slate-200/90 mt-1 leading-relaxed">
-            Visão frontal da linhagem familiar em 6 gerações. Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
-          </p>
-        </div>
 
-        {/* Top-Right Controls */}
-        <div className="absolute bottom-3 left-3 right-3 sm:bottom-auto sm:top-6 sm:right-6 sm:left-auto z-20 flex flex-wrap items-center justify-end gap-2">
-          {/* Search Input */}
-          <div className="relative">
-            <div className="flex items-center bg-[#121622]/90 border border-white/15 focus-within:border-amber-400/60 rounded-xl px-3 py-1.5 backdrop-blur-md">
-              <Search className="w-3.5 h-3.5 text-amber-400 mr-2 shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onFocus={() => setShowSearchDropdown(true)}
-                onBlur={() => setTimeout(() => setShowSearchDropdown(false), 180)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setShowSearchDropdown(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchMatches.length > 0) {
-                    flyToFruit(searchMatches[0].index);
-                    setShowSearchDropdown(false);
-                  }
-                }}
-                placeholder="Buscar familiar..."
-                className="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none w-28 sm:w-40"
-              />
+        {/* Clean Single-Row Responsive Header Bar (never overflows or clips) */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-3 px-4 sm:px-6 pt-4 pb-6 bg-gradient-to-b from-[#050911]/85 via-[#050911]/40 to-transparent">
+          {/* Brand & Title */}
+          <div className="min-w-0 max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
+            <div className="flex items-center gap-2 mb-1">
+              <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider backdrop-blur-sm">
+                Minha Herança Digital
+              </Badge>
+              <span className="text-[11px] text-amber-300/95 font-semibold">
+                {activeFamily.length} membro{activeFamily.length === 1 ? '' : 's'}
+              </span>
             </div>
-            {showSearchDropdown && searchQuery.trim() && (
-              <div className="absolute left-0 right-0 mt-1.5 bg-[#0e121d]/95 border border-amber-400/40 rounded-xl shadow-2xl backdrop-blur-xl max-h-56 overflow-y-auto z-30 divide-y divide-white/5">
-                {searchMatches.length === 0 ? (
-                  <div className="px-3 py-2.5 text-xs text-slate-400">Nenhum membro encontrado.</div>
-                ) : (
-                  searchMatches.map((m) => (
-                    <button
-                      key={m.member.id}
-                      type="button"
-                      onMouseDown={() => {
-                        flyToFruit(m.index);
-                        setShowSearchDropdown(false);
-                      }}
-                      className="w-full text-left px-3 py-2 hover:bg-amber-500/15 transition-colors flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-white truncate">{m.member.name}</div>
-                        <div className="text-[10px] text-amber-300/80 truncate">{m.member.relationship}</div>
-                      </div>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-amber-200 shrink-0">
-                        Ir
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
+            <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight leading-tight">
+              Árvore Genealógica 3D
+            </h2>
+            <p className="hidden lg:block text-[11px] text-slate-300/80 mt-0.5 leading-snug">
+              Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
+            </p>
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setSimMode((v) => !v);
-              setActiveFruitIndex(null);
-              activeFruitIndexRef.current = null;
-              setTimeout(() => resetCameraView(), 120);
-            }}
-            className="h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border-amber-400/40 text-amber-200 text-xs font-bold"
-          >
-            <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-            {simMode ? 'Voltar à Minha Família' : 'Simular 50 Membros'}
-          </Button>
+          {/* Sleek Glass Controls */}
+          <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            {/* Search Input */}
+            <div className="relative">
+              <div className="flex items-center bg-[#0d1522]/85 border border-white/12 focus-within:border-amber-400/60 rounded-xl px-2.5 py-1.5 backdrop-blur-md">
+                <Search className="w-3.5 h-3.5 text-amber-400 mr-1.5 shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => setShowSearchDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowSearchDropdown(false), 180)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setShowSearchDropdown(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && searchMatches.length > 0) {
+                      flyToFruit(searchMatches[0].index);
+                      setShowSearchDropdown(false);
+                    }
+                  }}
+                  placeholder="Buscar familiar..."
+                  className="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none w-24 sm:w-32 lg:w-36"
+                />
+              </div>
+              {showSearchDropdown && searchQuery.trim() && (
+                <div className="absolute right-0 left-0 mt-1.5 bg-[#0b1220]/95 border border-amber-400/40 rounded-xl shadow-2xl backdrop-blur-xl max-h-56 overflow-y-auto z-30 divide-y divide-white/5">
+                  {searchMatches.length === 0 ? (
+                    <div className="px-3 py-2.5 text-xs text-slate-400">Nenhum membro encontrado.</div>
+                  ) : (
+                    searchMatches.map((m) => (
+                      <button
+                        key={m.member.id}
+                        type="button"
+                        onMouseDown={() => {
+                          flyToFruit(m.index);
+                          setShowSearchDropdown(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-amber-500/15 transition-colors flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-white truncate">{m.member.name}</div>
+                          <div className="text-[10px] text-amber-300/80 truncate">{m.member.relationship}</div>
+                        </div>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-amber-200 shrink-0">
+                          Ir
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={onAddMember}
-            className="h-8 rounded-xl button-glow text-xs font-bold"
-          >
-            <PlusCircle className="w-3.5 h-3.5 mr-1.5" />
-            + Familiar
-          </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSimMode((v) => !v);
+                setActiveFruitIndex(null);
+                activeFruitIndexRef.current = null;
+                setTimeout(() => resetCameraView(), 120);
+              }}
+              className="h-8 px-2.5 sm:px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/35 text-amber-200 text-xs font-semibold backdrop-blur-md"
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+              <span>{simMode ? 'Minha Família' : 'Simular 50'}</span>
+            </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={resetCameraView}
-            className="h-8 rounded-xl bg-[#121622]/85 hover:bg-[#1c2233] border-white/15 text-slate-200 text-xs"
-          >
-            <Eye className="w-3.5 h-3.5 mr-1" />
-            <span className="hidden sm:inline">Centralizar</span>
-          </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={onAddMember}
+              className="h-8 px-2.5 sm:px-3 rounded-xl button-glow text-xs font-bold"
+            >
+              <PlusCircle className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+              <span>Familiar</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={resetCameraView}
+              title="Centralizar Árvore"
+              className="h-8 px-2.5 rounded-xl bg-[#0d1522]/85 hover:bg-[#172338] border-white/15 text-slate-200 text-xs backdrop-blur-md"
+            >
+              <Eye className="w-3.5 h-3.5 xl:mr-1.5 shrink-0" />
+              <span className="hidden xl:inline">Centralizar</span>
+            </Button>
+          </div>
         </div>
 
         {/* Reset View Pill when zoomed in */}

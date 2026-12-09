@@ -72,14 +72,14 @@ function ArvoreGenealogicaContent() {
 
   if (isLoading) {
     return (
-      <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-        <Skeleton className="h-[620px] w-full rounded-3xl" />
+      <main className="flex flex-1 min-w-0 overflow-x-hidden flex-col gap-4 p-3 md:p-4">
+        <Skeleton className="h-[calc(100vh-120px)] min-h-[540px] w-full rounded-3xl" />
       </main>
     );
   }
 
   return (
-    <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+    <main className="flex flex-1 min-w-0 overflow-x-hidden flex-col gap-5 p-3 md:p-4">
       <GenealogicalTree3D
         members={unifiedMembers}
         guardianKeyId={settings.guardianKeyId || null}
