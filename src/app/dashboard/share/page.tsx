@@ -32,22 +32,25 @@ export default function SharePage() {
             </div>
             
             <Card className="overflow-hidden border-primary/20 bg-card/50 backdrop-blur-sm">
-                <div className="relative h-56 w-full">
+                <div className="relative h-64 sm:h-72 md:h-80 w-full overflow-hidden">
                     <Image
-                        src="/img/MUHAE.jpg"
-                        alt="Banner Indique e Ganhe"
+                        src="/img/share-banner-hd.jpg"
+                        alt="Banner Indique e Ganhe — Minha Herança Digital"
                         fill
-                        className="object-cover brightness-75"
+                        priority
+                        quality={95}
+                        sizes="(max-width: 768px) 100vw, 1200px"
+                        className="object-cover object-[50%_18%] brightness-90"
                         data-ai-hint="happy people celebrating"
                     />
-                     <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent flex flex-col items-center justify-end pb-8">
-                         <div className="flex items-center gap-2 mb-2">
-                            <Gift className="h-8 w-8 text-neon-blue animate-pulse" />
-                            <h2 className="text-4xl font-black tracking-tighter text-white text-glow">Ganhe Recompensas</h2>
-                         </div>
-                         <p className="text-white font-medium text-lg text-center px-4">
+                    <div className="absolute inset-0 bg-gradient-to-t from-background via-background/45 to-transparent flex flex-col items-center justify-end pb-6 sm:pb-8">
+                        <div className="flex items-center gap-2 mb-1.5">
+                            <Gift className="h-7 w-7 sm:h-8 sm:w-8 text-neon-blue animate-pulse" />
+                            <h2 className="text-3xl sm:text-4xl font-black tracking-tighter text-white text-glow">Ganhe Recompensas</h2>
+                        </div>
+                        <p className="text-white/95 font-medium text-base sm:text-lg text-center px-4 drop-shadow">
                             Sua confiança vale muito para nós!
-                         </p>
+                        </p>
                     </div>
                 </div>
                 <CardHeader className="text-center pt-8">
