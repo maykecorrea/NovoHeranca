@@ -75,8 +75,14 @@ export function NavLinks() {
             <SidebarMenuItem key={link.href} data-active={isActive}>
                 <SidebarMenuButton
                     asChild
+                    isActive={isActive}
                     tooltip={{ children: link.label }}
-                    onClick={() => setOpenMobile(false)} // Fechar o menu ao clicar
+                    onClick={() => setOpenMobile(false)}
+                    className={
+                      isActive
+                        ? "relative overflow-hidden rounded-xl border border-primary/45 bg-gradient-to-r from-primary/25 via-primary/15 to-sky-500/5 text-white font-semibold shadow-[0_0_20px_-4px_hsl(var(--primary)/0.65)] ring-1 ring-primary/30 transition-all duration-300 before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-primary before:shadow-[0_0_12px_hsl(var(--primary))]"
+                        : "rounded-xl border border-transparent text-sidebar-foreground/80 hover:text-white hover:bg-white/[0.06] hover:border-white/10 hover:translate-x-0.5 transition-all duration-200"
+                    }
                 >
                     <Link href={link.href}>
                     {link.isSpecial ? (
@@ -86,7 +92,13 @@ export function NavLinks() {
                         </div>
                     ) : (
                         <>
-                            <link.icon />
+                            <link.icon
+                              className={
+                                isActive
+                                  ? "text-primary drop-shadow-[0_0_8px_hsl(var(--primary)/0.85)] transition-transform duration-300 scale-110"
+                                  : "transition-colors duration-200"
+                              }
+                            />
                             <span>{link.label}</span>
                         </>
                     )}

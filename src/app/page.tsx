@@ -1,515 +1,976 @@
-
-"use client";
-
-import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
+import { TrackedCta } from "@/components/landing/tracked-cta";
+import {
+  AvatarDigitalPreview,
+  GenealogicalTreePreview,
+  HomeFaqAccordion,
+  type HomeFaqItem,
+} from "@/components/landing/home-interactive-showcases";
 import { MOCK_SUBSCRIPTION_PLANS } from "@/lib/placeholder-data";
 import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
-  CardFooter,
 } from "@/components/ui/card";
 import {
-  AlertTriangle,
-  Banknote,
-  BookOpen,
+  ArrowRight,
+  CalendarHeart,
   Check,
+  Clock,
+  FileKey2,
   Gem,
   Heart,
-  Lightbulb,
+  HeartHandshake,
+  KeyRound,
   Lock,
-  MessageSquare,
-  Shield,
+  MessageCircle,
+  Mic,
+  PlayCircle,
   Rocket,
+  Shield,
   ShieldCheck,
+  Sparkles,
+  TreePine,
   Users,
-  Video,
 } from "lucide-react";
-import { pushToDataLayer } from "@/lib/analytics";
 
+const siteUrl = (
+  process.env.NEXT_PUBLIC_BASE_URL || "https://minhaherancadigital.com.br"
+).replace(/\/+$/, "");
 
-const problemCards = [
+export const metadata: Metadata = {
+  title:
+    "Minha Herança Digital — Preserve Vozes, Memórias, Avatar Digital e Árvore Genealógica 3D",
+  description:
+    "Eternize o amor, a voz, as histórias e o cuidado de quem você ama. Crie um Avatar Digital com clonagem de personalidade e voz, construa sua Árvore Genealógica 3D e proteja cartas, documentos e patrimônio com entrega automática. 14 dias grátis sem cartão.",
+  alternates: {
+    canonical: "/",
+  },
+};
+
+const REAL_FACTS = [
   {
-    icon: Banknote,
-    title: "Finanças e Investimentos",
-    points: [
-      "Senhas de bancos e corretoras",
-      "R$ 80 mil em Bitcoin que ninguém sabe que existe",
-      "Ações e investimentos sem documentação acessível",
-      "Seguros de vida (número da apólice)",
-      "Dívidas a receber",
-    ],
-    result: "PERDIDO PARA SEMPRE",
+    metric: "3 gerações",
+    eyebrow: "História Oral & Genealogia",
+    title: "A memória de uma família se apaga rápido quando não é registrada",
+    description:
+      "Pesquisas em história oral mostram que, sem registro, o timbre de voz, as histórias de origem e os aprendizados de avós e bisavós quase desaparecem em apenas três gerações.",
+  },
+  {
+    metric: "+R$ 8 bilhões",
+    eyebrow: "Banco Central do Brasil (SVR)",
+    title: "Bilhões permanecem esquecidos em instituições financeiras no Brasil",
+    description:
+      "Segundo o Sistema de Valores a Receber do Banco Central, grande parte dos recursos esquecidos pertence a pessoas falecidas cujas famílias nunca souberam onde estavam contas, seguros ou documentos.",
+  },
+  {
+    metric: "Vínculo vivo",
+    eyebrow: "Psicologia do Luto",
+    title: "Ouvir a voz e ler cartas de quem amamos traz conforto real",
+    description:
+      "Estudos clínicos sobre continuidade de vínculos comprovam que preservar áudios, vídeos e orientações ajuda filhos e familiares a atravessarem datas decisivas — como casamentos, formaturas e nascimentos.",
+  },
+];
+
+const VAULT_PILLARS = [
+  {
+    icon: CalendarHeart,
+    title: "Cartas e Vídeos para o Futuro",
+    description:
+      "Deixe mensagens emocionantes agendadas para o aniversário de 18 anos de um filho, o dia do casamento ou qualquer data marcante que você queira estar presente.",
+  },
+  {
+    icon: Clock,
+    title: "Entrega Automática com Carinho",
+    description:
+      "Nosso protocolo de check-ins simples e verificação dupla com pessoas de confiança garante que cada lembrança chegue à pessoa certa, sem risco de envio acidental.",
+  },
+  {
+    icon: FileKey2,
+    title: "Cuidado Prático com a Família",
+    description:
+      "Além do afeto, organize em paz documentos, apólices, orientações financeiras e acessos importantes — evitando burocracia e perdas no momento em que sua família mais precisa de amparo.",
   },
   {
     icon: Lock,
-    title: "Senhas e Acessos",
-    points: [
-      "Código da BlueWallet (seed phrase de 12 palavras)",
-      "Senha do Ledger (hardware wallet)",
-      "Acesso ao Gmail e contas importantes",
-      "PIN do cofre físico",
-      "Senhas de redes sociais e serviços",
-    ],
-    result: "INACESSÍVEL PARA SEMPRE",
-  },
-  {
-    icon: Gem,
-    title: "Valores Escondidos",
-    points: [
-      '“Joias da avó no cofre do Banco Itaú, agência 1234”',
-      '“R$ 20 mil em ouro enterrado no sítio, embaixo da mangueira”',
-      "Relógio de R$ 50 mil escondido no armário",
-      "Documentos importantes em local secreto",
-    ],
-    result: "NUNCA ENCONTRADO",
-  },
-  {
-    icon: BookOpen,
-    title: "Histórias de Família",
-    points: [
-      "Como você conheceu sua esposa",
-      "História do bisavô na Segunda Guerra",
-      "Origem da família e antepassados",
-      "Momentos marcantes da sua vida",
-      "Receitas especiais de família",
-    ],
-    result: "ESQUECIDO PARA SEMPRE",
-  },
-  {
-    icon: Lightbulb,
-    title: "Conselhos e Sabedoria",
-    points: [
-      '“Nunca empreste dinheiro sem contrato”',
-      '“Invista em imóveis, não em carros”',
-      "Lições de 50 anos de experiência",
-      "Erros para não repetir",
-      "Segredos de sucesso profissional",
-    ],
-    result: "PERDIDO PARA SEMPRE",
-  },
-  {
-    icon: Heart,
-    title: "Amor e Despedidas",
-    points: [
-      '“Filho, você foi meu maior orgulho”',
-      "Mensagem para o aniversário de 18 anos",
-      "Carta para o dia do casamento",
-      "Palavras de perdão",
-      '“Te amo mais que tudo”',
-    ],
-    result: "NUNCA OUVIDO",
+    title: "Privacidade Zero-Knowledge & LGPD",
+    description:
+      "Criptografia ponta a ponta AES-256, modo discreto de calculadora opcional e conformidade total com a LGPD. Apenas você e quem você autorizar têm a chave.",
   },
 ];
 
-const realStories = [
-    {
-        name: "Júlia, 34 anos, São Paulo",
-        headline: "“Meu marido tinha R$ 120 mil em Bitcoin”",
-        story: "“Meu marido partiu de forma súbita aos 38 anos, vítima de infarto. Ele sempre comentava sobre 'investimentos em crypto', mas nunca compartilhou os detalhes. Depois que ele se foi, encontrei anotações sobre 'BlueWallet' e valores que somavam R$ 120 mil. Tentei de tudo. Contratei especialistas. Nada funcionou. O dinheiro está lá, mas é como se não existisse. Meus dois filhos perderam não só o pai, mas também a segurança financeira que ele havia guardado para eles.”",
-        impact: "R$ 120.000 perdidos para sempre",
-        image: "/img/bt.jpg",
-        imageHint: "worried woman"
-    },
-    {
-        name: "Carlos, 52 anos, Rio de Janeiro",
-        headline: "“Nunca soube a história do meu avô na guerra”",
-        story: "“Meu pai sempre dizia que um dia contaria a história do meu avô na Segunda Guerra Mundial - como ele salvou 12 pessoas, as medalhas que ganhou, por que veio para o Brasil. 'Um dia eu te conto', ele dizia. Mas ele partiu repentinamente e esse dia nunca chegou. Hoje tenho 52 anos e três filhos. Eles perguntam sobre o bisavô. Eu não sei responder. A história se foi com meu pai. É uma dor que não passa.”",
-        impact: "Legado familiar perdido para sempre",
-        image: "/img/guerra.jpg",
-        imageHint: "elderly man"
-    },
-    {
-        name: "Amanda, 28 anos, Belo Horizonte",
-        headline: "“Nunca ouvi as últimas palavras da minha mãe”",
-        story: "“Minha mãe partiu em um acidente de carro quando eu tinha 17 anos. Foi tão rápido que ela não teve chance de se despedir. Hoje tenho 28 anos. Me formei, me casei, tive meu primeiro filho. Em cada momento importante, penso: 'O que minha mãe diria?'. Eu daria TUDO para ter um vídeo dela me dando conselhos. Ou uma carta para o dia do meu casamento. Mas não tenho nada.”",
-        impact: "Últimas palavras nunca ouvidas",
-        image: "/img/bye.jpg",
-        imageHint: "woman thoughtful"
-    }
+const HUMAN_STORIES = [
+  {
+    image: "/img/historia-voz.jpg",
+    tag: "Voz & Presença",
+    title: "“Eu daria tudo para ouvir o conselho da minha mãe no dia do meu casamento.”",
+    person: "Amanda, 28 anos • Belo Horizonte",
+    body: "Quando a despedida chega sem aviso, o que mais dói não são os bens materiais — é a falta de um último abraço, de uma carta guardada ou do som da voz de quem sempre soube o que dizer nas horas mais difíceis.",
+    takeaway: "Com cartas futuras e Avatar Digital, sua voz continua acolhendo.",
+  },
+  {
+    image: "/img/historia-raizes.jpg",
+    tag: "Raízes & Gerações",
+    title: "“Meus filhos perguntam sobre o bisavô e eu não sei responder.”",
+    person: "Carlos, 52 anos • Rio de Janeiro",
+    body: "“Um dia eu te conto tudo com calma”, dizia o pai. Esse dia acabou não chegando. Quando uma história familiar se perde, os netos crescem sem saber a força e a coragem de quem veio antes deles.",
+    takeaway: "Na Árvore Genealógica 3D, cada geração permanece viva em fotos e voz.",
+  },
+  {
+    image: "/img/historia-cuidado.jpg",
+    tag: "Proteção & Paz",
+    title: "“Ele trabalhou a vida toda pela família, mas ninguém sabia onde nada estava.”",
+    person: "Júlia, 34 anos • São Paulo",
+    body: "No meio da dor do luto, muitas famílias ainda enfrentam contas bloqueadas, seguros desconhecidos e senhas inacessíveis. Organizar tudo em 5 minutos hoje é um dos maiores gestos de amor e responsabilidade.",
+    takeaway: "No Cofre Digital, cada herdeiro recebe exatamente o que você definiu.",
+  },
 ];
 
-const testimonials = [
+const MEMBER_NOTES = [
   {
-    name: "Ana Paula Silva",
-    title: "Arquiteta, 34 anos",
-    quote: "Protegi não só memórias, mas senhas de bancos e localização das joias da família.",
-    image: "https://picsum.photos/seed/headshot1/300/300",
-    imageHint: "professional headshot"
+    initials: "MC",
+    name: "Mariana C.",
+    context: "Avó de 5 netos • 68 anos",
+    quote:
+      "Gravei histórias da minha infância e montei a árvore da família inteira. Saber que meus netos vão ouvir minha voz quando forem adultos me trouxe uma paz que não tem preço.",
   },
   {
-    name: "Roberto Mendes",
-    title: "Policial Militar, 42 anos",
-    quote: "Deixei senhas, códigos de crypto e últimas palavras. Paz total.",
-    image: "https://picsum.photos/seed/headshot2/300/300",
-    imageHint: "professional portrait"
+    initials: "AP",
+    name: "Ana Paula S.",
+    context: "Mãe e Arquiteta • 34 anos",
+    quote:
+      "Deixei cartas para os 18 anos da minha filha e organizei todos os documentos da casa. Fiz tudo em uma tarde tranquila, sem peso, só pensando no cuidado com eles.",
   },
   {
-    name: "Dra. Sofia Martins",
-    title: "Médica Cardiologista, 51 anos",
-    quote: "Guardei códigos de crypto e localização de valores escondidos.",
-    image: "https://picsum.photos/seed/headshot3/300/300",
-    imageHint: "business portrait"
+    initials: "CE",
+    name: "Carlos Eduardo R.",
+    context: "Empresário e Pai • 47 anos",
+    quote:
+      "A entrevista com a IA para criar meu Avatar Digital captou até minhas gírias. Além de proteger os acessos do negócio, deixei 25 anos de aprendizados para meus filhos.",
   },
-  {
-    name: "Mariana Costa",
-    title: "Aposentada, 68 anos",
-    quote: "Gravei histórias e conselhos para meus 5 netos.",
-    image: "https://picsum.photos/seed/headshot4/300/300",
-    imageHint: "professional headshot"
-  },
-  {
-    name: "Carlos Eduardo Rocha",
-    title: "Empresário, 47 anos",
-    quote: "Documentei 25 anos de experiência e deixei senhas do negócio.",
-    image: "https://picsum.photos/seed/headshot5/300/300",
-    imageHint: "business portrait"
-  },
-]
+];
 
-const planIcons: { [key: string]: React.ElementType } = {
-  "Teste": Rocket,
-  "Mensal": Shield,
-  "Anual": Gem,
+const HOME_FAQ_ITEMS: HomeFaqItem[] = [
+  {
+    question: "Como funciona a clonagem de personalidade e voz do Avatar Digital?",
+    answer:
+      "Você conversa naturalmente por texto ou microfone com nossa inteligência artificial no Estúdio de Avatar Digital. Aos poucos, a conversa preenche uma matriz com 9 dimensões reais — apelidos, humor, bordões, valores e memórias. Se desejar, você também envia uma pequena amostra de áudio para clonar o timbre real da voz com ElevenLabs, permitindo conversas acolhedoras no painel ou pelo WhatsApp.",
+  },
+  {
+    question: "A Árvore Genealógica 3D já está incluída na mesma plataforma?",
+    answer:
+      "Sim! Tudo funciona unificado no Minha Herança Digital. Sua Árvore Genealógica 3D exibe até 6 gerações com retratos interativos, linha do tempo (O Fio da Vida), cápsulas de foto/voz/carta por familiar e nomeação do Guardião da Chave — conectando automaticamente seus Avatares Digitais e Herdeiros.",
+  },
+  {
+    question: "Como vocês garantem que minhas memórias e documentos são privados?",
+    answer:
+      "Utilizamos criptografia ponta a ponta AES-256 sob arquitetura Zero-Knowledge e total conformidade com a LGPD. Apenas você e os destinatários que você escolher possuem acesso ao conteúdo. Você também pode ativar autenticação em dois fatores (2FA) e a interface discreta de calculadora.",
+  },
+  {
+    question: "Como funciona a entrega automática sem risco de envio acidental?",
+    answer:
+      "Você escolhe o intervalo de check-in (7, 15, 30, 60 ou 90 dias). Basta acessar sua conta ou clicar no lembrete de e-mail para renovar o ciclo. Se houver inatividade prolongada, o sistema dispara múltiplos alertas e confirmações de segurança antes de liberar qualquer entrega — e você pode cancelar a qualquer segundo.",
+  },
+  {
+    question: "Preciso cadastrar cartão de crédito para testar por 14 dias?",
+    answer:
+      "Não! Você cria sua conta gratuitamente e testa toda a plataforma por 14 dias sem cadastrar cartão. Só decide assinar via Cartão ou PIX depois de experimentar e sentir que faz sentido para a sua família.",
+  },
+  {
+    question: "Posso editar, adicionar novas memórias ou cancelar quando quiser?",
+    answer:
+      "Totalmente. Seu legado evolui com você: adicione novas cartas, fotos, áudios, familiares na árvore ou calibre seu Avatar Digital sempre que desejar, e cancele a assinatura com 1 clique se algum dia precisar.",
+  },
+];
+
+const planIcons: Record<string, React.ElementType> = {
+  Teste: Rocket,
+  Mensal: Shield,
+  Anual: Gem,
+};
+
+const homeJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      name: "Minha Herança Digital",
+      applicationCategory: "LifestyleApplication",
+      operatingSystem: "Web",
+      url: siteUrl,
+      inLanguage: "pt-BR",
+      description:
+        "Plataforma de legado afetivo e digital com Avatar Digital (clonagem de personalidade e voz), Árvore Genealógica 3D, cartas para o futuro e cofre criptografado AES-256 com entrega automática.",
+      offers: [
+        {
+          "@type": "Offer",
+          name: "Teste Gratuito 14 Dias",
+          price: "0",
+          priceCurrency: "BRL",
+        },
+        {
+          "@type": "Offer",
+          name: "Plano Mensal",
+          price: "24.90",
+          priceCurrency: "BRL",
+        },
+        {
+          "@type": "Offer",
+          name: "Plano Anual",
+          price: "209.30",
+          priceCurrency: "BRL",
+        },
+      ],
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: HOME_FAQ_ITEMS.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      })),
+    },
+  ],
 };
 
 export default function LandingPage() {
   return (
-    <div className="flex flex-col min-h-screen bg-background">
+    <div className="flex flex-col min-h-screen bg-background text-foreground selection:bg-primary/25">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
+      />
+
       <LandingHeader />
 
       <main className="flex-1">
-        {/* Section 1: Hero */}
-        <section className="relative w-full flex items-center justify-center text-center text-white overflow-hidden py-40">
+        {/* ================================================================
+            1. HERO AFETIVO & CLEAN
+           ================================================================ */}
+        <section className="relative w-full min-h-[88vh] flex items-center justify-center overflow-hidden pt-28 pb-20 sm:pt-32 sm:pb-24">
           <Image
-            src="/img/8a.jpg"
-            alt="Legado Digital"
-            layout="fill"
-            objectFit="cover"
-            className="brightness-50"
-            data-ai-hint="happy family"
+            src="/img/hero-legado.jpg"
+            alt="Família reunida representando afeto, memória e legado entre gerações"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-center opacity-35 scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent z-10" />
-          <div className="relative z-20 max-w-4xl mx-auto flex flex-col items-center gap-6 p-4 mt-10">
-            <h1 className="text-4xl font-black tracking-tighter sm:text-6xl md:text-7xl lg:text-8xl animate-fade-in-up text-glow">
-              E Se Você Não Estivesse Aqui Amanhã?
-            </h1>
-            <p className="mt-2 text-lg md:text-xl animate-fade-in-up [animation-delay:200ms]">
-              Suas informações mais importantes chegariam às pessoas certas?
-            </p>
-            
-            <div className="mt-6 p-6 bg-red-900/80 border border-red-700 rounded-lg shadow-2xl max-w-2xl w-full animate-fade-in-up [animation-delay:400ms]">
-                <h2 className="text-xl font-bold">40% das pessoas se vão sem chance de dizer adeus ou passar informações vitais.</h2>
-                <p className="mt-4 font-semibold text-lg">87% das famílias perdem TUDO:</p>
-                <ul className="mt-2 space-y-1 text-left list-inside list-disc">
-                    <li>Senhas de contas bancárias e investimentos</li>
-                    <li>Códigos de carteiras digitais (Bitcoin, crypto)</li>
-                    <li>Localização de valores e joias guardados</li>
-                    <li>Histórias de família que só você conhece</li>
-                    <li>Últimas palavras de amor e conselhos</li>
-                </ul>
+          <div
+            className="absolute inset-0 z-10"
+            style={{
+              background:
+                "radial-gradient(ellipse 75% 65% at 50% 35%, rgba(16, 36, 62, 0.55) 0%, rgba(7, 13, 25, 0.88) 62%, rgba(5, 9, 17, 0.98) 100%)",
+            }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 z-10"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 28%, rgba(251, 191, 36, 0.14) 0%, rgba(56, 189, 248, 0.08) 38%, rgba(0,0,0,0) 70%)",
+            }}
+          />
+
+          <div className="relative z-20 container mx-auto px-4 md:px-6 max-w-4xl text-center space-y-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-white/[0.06] backdrop-blur-md px-4 py-1.5 text-xs font-medium text-amber-200">
+              <Heart className="w-3.5 h-3.5 text-amber-300 fill-amber-300/30" />
+              <span>Legado Afetivo • Avatar Digital • Árvore Genealógica 3D</span>
             </div>
 
-            <p className="mt-8 text-xl font-bold animate-fade-in-up [animation-delay:600ms]">Você não controla quando vai partir. Mas pode garantir que nada se perca.</p>
-            
-            <div className="mt-4 animate-fade-in-up [animation-delay:800ms] flex flex-col items-center gap-2">
-               <Button size="lg" asChild className="bg-red-600 hover:bg-red-700 text-white font-bold text-lg button-glow">
-                <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'hero_cta', location: 'hero' })}>Preparar Minha Herança Digital Agora</Link>
-              </Button>
-              <p className="text-sm text-white/80">(Experimente grátis por 14 dias - Sem precisar de cartão)</p>
-               <p className="mt-4 text-sm font-semibold flex items-center gap-2 animate-pulse"><AlertTriangle className="h-4 w-4 text-yellow-300" /> Cada dia sem preparação é um dia de risco</p>
+            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-[64px] font-black tracking-tight text-white leading-[1.08]">
+              Um dia, quem você ama vai dar tudo para{" "}
+              <span
+                className="font-normal italic text-amber-200"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                ouvir sua voz mais uma vez.
+              </span>
+            </h1>
+
+            <p className="max-w-2xl mx-auto text-base sm:text-lg md:text-xl text-slate-200/90 leading-relaxed font-normal">
+              Preserve suas histórias, seus conselhos, sua{" "}
+              <strong className="text-white font-semibold">
+                Árvore Genealógica em 3D
+              </strong>{" "}
+              e até um{" "}
+              <strong className="text-white font-semibold">
+                Avatar Digital com a sua personalidade e voz real
+              </strong>{" "}
+              — além de proteger com segurança tudo o que sua família precisa
+              para seguir em paz.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <TrackedCta
+                href="/signup?plan=mensal"
+                eventName="hero_cta"
+                location="hero"
+                size="lg"
+                className="w-full sm:w-auto rounded-2xl px-8 h-12 text-base font-bold shadow-xl shadow-primary/25"
+              >
+                <span>Começar 14 Dias Grátis</span>
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </TrackedCta>
+
+              <Link
+                href="#como-funciona"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl h-12 px-6 text-sm font-semibold text-white/90 hover:text-white bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 backdrop-blur-md transition-colors"
+              >
+                <PlayCircle className="w-4 h-4 text-amber-300" />
+                <span>Ver como funciona</span>
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-2 text-xs sm:text-sm text-slate-300/85">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-4 h-4 text-emerald-400" />
+                Sem cartão de crédito
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-sky-400" />
+                Criptografia ponta a ponta AES-256
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Pronto em menos de 5 minutos
+              </span>
             </div>
           </div>
         </section>
 
-        {/* Section 2: The Problem */}
-        <section className="w-full py-20 md:py-24 lg:py-28 bg-card/30">
-          <div className="container mx-auto px-4 md:px-6">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">O Que Sua Família Perde Quando Você Parte</h2>
-              <p className="mt-4 max-w-3xl mx-auto text-muted-foreground md:text-xl">Não é só sobre memórias. São informações CRÍTICAS que desaparecem e nunca mais voltam.</p>
+        {/* ================================================================
+            2. FATOS REAIS QUE CONVENCEM PELA VERDADE
+           ================================================================ */}
+        <section className="w-full py-20 md:py-24 border-y border-border/50 bg-card/30">
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="max-w-2xl mx-auto text-center mb-14 space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Por que preparar hoje é um ato de amor
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                Fatos reais que mostram o valor de preservar o seu legado
+              </h2>
+              <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
+                Não se trata de medo. Trata-se de cuidado consciente com a
+                história, o afeto e a tranquilidade de quem você mais ama.
+              </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {problemCards.map((card) => {
-                const Icon = card.icon;
-                return(
-                  <Card key={card.title} className="flex flex-col text-center p-6 border-destructive/20 hover:border-destructive/50 transition-all hover:scale-105">
-                     <Icon className="h-10 w-10 mx-auto text-destructive" />
-                     <CardTitle className="mt-4 text-xl">{card.title}</CardTitle>
-                     <CardContent className="mt-4 text-sm text-muted-foreground text-left px-0 pb-0">
-                       <ul className="space-y-1 list-disc list-inside">
-                        {card.points.map(point => <li key={point}>{point}</li>)}
-                       </ul>
-                     </CardContent>
-                     <p className="mt-auto pt-4 text-destructive font-bold">{card.result}</p>
-                  </Card>
-                )
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {REAL_FACTS.map((fact) => (
+                <div
+                  key={fact.metric}
+                  className="rounded-3xl border border-border/70 bg-background/70 p-7 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors"
+                >
+                  <div className="space-y-3">
+                    <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-amber-500 dark:text-amber-300">
+                      {fact.eyebrow}
+                    </span>
+                    <div
+                      className="text-4xl sm:text-5xl font-bold tracking-tight text-foreground"
+                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    >
+                      {fact.metric}
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold leading-snug">
+                      {fact.title}
+                    </h3>
+                  </div>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {fact.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            3. VITRINE 1: AVATAR DIGITAL (CLONAGEM DE PERSONALIDADE & VOZ)
+           ================================================================ */}
+        <section id="avatar-digital" className="w-full py-20 md:py-28 scroll-mt-20">
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              {/* Left Copy */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/25 px-3.5 py-1 text-xs font-semibold text-primary">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Avatar Digital • Clonagem de Personalidade &amp; Voz
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
+                  Não é um robô genérico. É o seu jeito de amar, aconselhar e
+                  falar.
+                </h2>
+
+                <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
+                  Por meio de uma conversa leve e natural com nossa IA, você
+                  registra seus bordões, seu senso de humor, suas histórias
+                  marcantes e até o timbre real da sua voz — para que sua
+                  família possa revisitar seus conselhos quando mais precisar de
+                  colo.
+                </p>
+
+                <div className="space-y-3.5 pt-1">
+                  {[
+                    {
+                      icon: MessageCircle,
+                      title: "Entrevista fluida por conversa (Groq AI)",
+                      desc: "Sem formulários frios: converse por texto ou microfone enquanto a IA preenche os 9 pilares da personalidade ao vivo.",
+                    },
+                    {
+                      icon: Mic,
+                      title: "Clonagem biométrica da voz real",
+                      desc: "Envie ou grave uma breve amostra de áudio e eternize o timbre e a cadência autêntica com ElevenLabs.",
+                    },
+                    {
+                      icon: HeartHandshake,
+                      title: "Conversa no Painel e pelo WhatsApp",
+                      desc: "Seus familiares podem conversar com o Avatar e consultar memórias no Baú Biográfico com total respeito e controle.",
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={item.title} className="flex items-start gap-3.5">
+                        <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-foreground">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 leading-relaxed">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2">
+                  <TrackedCta
+                    href="/signup?plan=mensal"
+                    eventName="avatar_showcase_cta"
+                    location="avatar_section"
+                    className="rounded-xl px-6 font-semibold"
+                  >
+                    <span>Criar Meu Avatar Digital</span>
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </TrackedCta>
+                </div>
+              </div>
+
+              {/* Right Interactive Preview */}
+              <div className="lg:col-span-7">
+                <AvatarDigitalPreview />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            4. VITRINE 2: ÁRVORE GENEALÓGICA 3D & O FIO DA VIDA
+           ================================================================ */}
+        <section
+          id="arvore-genealogica"
+          className="w-full py-20 md:py-28 bg-card/30 border-y border-border/50 scroll-mt-20"
+        >
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              {/* Left Interactive Tree Preview */}
+              <div className="lg:col-span-7 order-2 lg:order-1">
+                <GenealogicalTreePreview />
+              </div>
+
+              {/* Right Copy */}
+              <div className="lg:col-span-5 order-1 lg:order-2 space-y-6">
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-1 text-xs font-semibold text-emerald-500">
+                  <TreePine className="w-3.5 h-3.5" />
+                  Árvore Genealógica 3D &amp; O Fio da Vida
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
+                  Para que seus filhos e netos nunca percam suas raízes.
+                </h2>
+
+                <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
+                  Transforme a história da sua família em uma Árvore Genealógica
+                  3D viva e interativa. Cada retrato guarda fotos, áudios,
+                  cartas e o vínculo exato entre quem veio antes e quem virá
+                  depois.
+                </p>
+
+                <div className="space-y-3.5 pt-1">
+                  {[
+                    {
+                      icon: TreePine,
+                      title: "Até 6 gerações em 3D interativo",
+                      desc: "Navegue pelos galhos, busque qualquer familiar e aproxime cada retrato com suavidade.",
+                    },
+                    {
+                      icon: Users,
+                      title: "Círculo Familiar e Cápsulas de Memória",
+                      desc: "Anexe fotos antigas, receitas, áudios e cartas diretamente no perfil de avós, pais, filhos e netos.",
+                    },
+                    {
+                      icon: KeyRound,
+                      title: "Guardião da Chave",
+                      desc: "Nomeie oficialmente quem cuidará da continuidade do legado afetivo da família através das gerações.",
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={item.title} className="flex items-start gap-3.5">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-foreground">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 leading-relaxed">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2">
+                  <TrackedCta
+                    href="/signup?plan=mensal"
+                    eventName="tree_showcase_cta"
+                    location="tree_section"
+                    variant="outline"
+                    className="rounded-xl px-6 font-semibold border-emerald-500/40 hover:bg-emerald-500/10"
+                  >
+                    <span>Montar Minha Árvore 3D</span>
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </TrackedCta>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            5. VITRINE 3: COFRE AFETIVO, CARTAS FUTURAS & PROTEÇÃO PRÁTICA
+           ================================================================ */}
+        <section className="w-full py-20 md:py-28">
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="max-w-2xl mx-auto text-center mb-14 space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Afeto e cuidado prático no mesmo lugar
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                Tudo o que protege o coração — e a tranquilidade da sua família
+              </h2>
+              <p className="text-muted-foreground text-sm sm:text-base">
+                Da carta para o dia do casamento ao cofre seguro com documentos
+                e acessos que evitam dores de cabeça no futuro.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {VAULT_PILLARS.map((pillar) => {
+                const Icon = pillar.icon;
+                return (
+                  <div
+                    key={pillar.title}
+                    className="rounded-3xl border border-border/70 bg-card/40 p-7 flex items-start gap-5 hover:border-primary/40 transition-colors"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-2">
+                      <h3 className="text-lg font-bold tracking-tight">
+                        {pillar.title}
+                      </h3>
+                      <p className="text-sm text-muted-foreground leading-relaxed">
+                        {pillar.description}
+                      </p>
+                    </div>
+                  </div>
+                );
               })}
             </div>
-             <div className="text-center mt-16">
-              <p className="text-2xl font-bold text-destructive flex items-center justify-center gap-2"><AlertTriangle/> ISSO ACONTECE TODOS OS DIAS</p>
-              <p className="mt-2 text-muted-foreground">Famílias perdem milhões em ativos inacessíveis. Filhos crescem sem conhecer suas raízes. Últimas palavras nunca são ouvidas.</p>
-              <Button asChild size="lg" className="mt-8 button-glow">
-                <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'problem_cta', location: 'problem_section' })}>Não Deixar Isso Acontecer Comigo</Link>
-              </Button>
+          </div>
+        </section>
+
+        {/* ================================================================
+            6. COMO FUNCIONA (3 PASSOS CALMOS) + VÍDEO DEMONSTRATIVO
+           ================================================================ */}
+        <section
+          id="como-funciona"
+          className="w-full py-20 md:py-28 bg-card/30 border-y border-border/50 scroll-mt-20"
+        >
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="max-w-2xl mx-auto text-center mb-14 space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Simples, sereno e sem burocracia
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                Como funciona em 3 passos tranquilos
+              </h2>
+              <p className="text-muted-foreground text-sm sm:text-base">
+                Você configura no seu ritmo, em poucos minutos, e vive leve
+                sabendo que tudo está bem guardado.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-14">
+              {[
+                {
+                  num: "01",
+                  time: "2 minutos",
+                  title: "Guarde sua história e sua voz",
+                  desc: "Grave vídeos, escreva cartas para datas futuras, converse com a IA para criar seu Avatar Digital e organize documentos importantes com criptografia ponta a ponta.",
+                },
+                {
+                  num: "02",
+                  time: "2 minutos",
+                  title: "Monte sua Árvore e seus Guardiões",
+                  desc: "Adicione sua família na Árvore Genealógica 3D e escolha exatamente quem recebe cada lembrança, conselho ou documento.",
+                },
+                {
+                  num: "03",
+                  time: "Automático e seguro",
+                  title: "Viva tranquilo — nós cuidamos da entrega",
+                  desc: "Com check-ins simples e dupla verificação de segurança, suas memórias são entregues com carinho somente no momento certo.",
+                },
+              ].map((step) => (
+                <div
+                  key={step.num}
+                  className="rounded-3xl border border-border/70 bg-background/70 p-7 space-y-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-3xl font-bold text-primary/90"
+                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    >
+                      {step.num}
+                    </span>
+                    <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
+                      {step.time}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold">{step.title}</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {step.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Clean video container with preload="none" for fast LCP */}
+            <div className="max-w-3xl mx-auto space-y-4 text-center">
+              <div className="rounded-3xl overflow-hidden border border-border/70 bg-black shadow-2xl aspect-video">
+                <video
+                  controls
+                  preload="none"
+                  poster="/img/hero-legado.jpg"
+                  className="w-full h-full object-cover"
+                >
+                  <source src="/videos/video1.mp4" type="video/mp4" />
+                  Seu navegador não suporta a reprodução de vídeo.
+                </video>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Assista ao tour rápido e veja como é simples começar sua herança
+                afetiva e digital.
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Section 3: Real Stories */}
-        <section className="w-full py-20 md:py-24 lg:py-28">
-           <div className="container mx-auto px-4 md:px-6">
-              <div className="text-center mb-12">
-                <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Histórias Reais de Perda</h2>
-                <p className="mt-4 max-w-3xl mx-auto text-muted-foreground md:text-xl">Isso não é teoria. Acontece todos os dias.</p>
+        {/* ================================================================
+            7. HISTÓRIAS HUMANAS & VOZES DE QUEM JÁ PRESERVOU SEU LEGADO
+           ================================================================ */}
+        <section className="w-full py-20 md:py-28">
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl space-y-16">
+            <div>
+              <div className="max-w-2xl mx-auto text-center mb-12 space-y-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                  A diferença que um gesto hoje faz amanhã
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                  O que fica para sempre quando você decide preservar
+                </h2>
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {realStories.map(story => (
-                    <Card key={story.name} className="overflow-hidden">
-                        <Image src={story.image} alt={story.headline} width={600} height={400} className="w-full h-48 object-cover" data-ai-hint={story.imageHint} />
-                        <CardHeader>
-                            <CardTitle>"{story.headline}"</CardTitle>
-                            <CardDescription>{story.name}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-muted-foreground text-sm">"{story.story}"</p>
-                            <p className="mt-4 font-bold text-destructive flex items-center gap-2"><Heart className="fill-current"/> {story.impact}</p>
-                        </CardContent>
-                    </Card>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {HUMAN_STORIES.map((story) => (
+                  <Card
+                    key={story.person}
+                    className="overflow-hidden rounded-3xl border-border/70 bg-card/40 flex flex-col"
+                  >
+                    <div className="relative h-52 w-full overflow-hidden">
+                      <Image
+                        src={story.image}
+                        alt={story.title}
+                        fill
+                        sizes="(max-width: 1024px) 100vw, 33vw"
+                        className="object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                      <span className="absolute top-3 left-3 text-[11px] font-semibold px-3 py-1 rounded-full bg-black/55 backdrop-blur-md text-amber-200 border border-white/15">
+                        {story.tag}
+                      </span>
+                    </div>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-lg leading-snug">
+                        {story.title}
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        {story.person}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex-1 flex flex-col justify-between gap-4">
+                      <p className="text-sm text-muted-foreground leading-relaxed">
+                        {story.body}
+                      </p>
+                      <p className="text-xs font-semibold text-primary pt-3 border-t border-border/60 flex items-center gap-1.5">
+                        <Heart className="w-3.5 h-3.5 shrink-0" />
+                        <span>{story.takeaway}</span>
+                      </p>
+                    </CardContent>
+                  </Card>
                 ))}
               </div>
-              <div className="text-center mt-12">
-                <p className="text-xl font-bold text-destructive flex items-center justify-center gap-2"><AlertTriangle/> NÃO DEIXE ISSO ACONTECER COM SUA FAMÍLIA</p>
-                <Button asChild size="lg" className="mt-6 button-glow">
-                    <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'stories_cta', location: 'stories_section' })}>Preparar Minha Herança Digital</Link>
-                </Button>
+            </div>
+
+            {/* Clean editorial member notes (no fake stock headshot URLs) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {MEMBER_NOTES.map((note) => (
+                <div
+                  key={note.name}
+                  className="rounded-3xl border border-border/70 bg-card/30 p-6 flex flex-col justify-between gap-5"
+                >
+                  <p className="text-sm text-foreground/90 leading-relaxed italic">
+                    &ldquo;{note.quote}&rdquo;
+                  </p>
+                  <div className="flex items-center gap-3 pt-3 border-t border-border/50">
+                    <div className="w-10 h-10 rounded-full bg-primary/15 border border-primary/30 text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                      {note.initials}
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold">{note.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {note.context}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            8. PLANOS TRANSPARENTES
+           ================================================================ */}
+        <section
+          id="planos"
+          className="w-full py-20 md:py-28 bg-card/30 border-y border-border/50 scroll-mt-20"
+        >
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl">
+            <div className="max-w-2xl mx-auto text-center mb-14 space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Comece sem compromisso
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                Planos transparentes para cuidar da sua família
+              </h2>
+              <p className="text-muted-foreground text-sm sm:text-base">
+                Experimente gratuitamente por 14 dias sem cadastrar cartão de
+                crédito. Escolha continuar apenas se amar.
+              </p>
+            </div>
+
+            <div className="mx-auto grid max-w-5xl items-stretch gap-6 md:grid-cols-3">
+              {MOCK_SUBSCRIPTION_PLANS.map((plan) => {
+                const isRecommended = plan.name === "Mensal";
+                const Icon = planIcons[plan.name] || Rocket;
+                const linkHref = `/signup?plan=${plan.name.toLowerCase()}`;
+                return (
+                  <Card
+                    key={plan.name}
+                    className={cn(
+                      "relative flex flex-col rounded-3xl border transition-all",
+                      isRecommended
+                        ? "border-primary ring-2 ring-primary/30 shadow-2xl bg-card"
+                        : "border-border/70 bg-background/70"
+                    )}
+                  >
+                    {plan.discount && (
+                      <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground shadow">
+                        {plan.discount}
+                      </div>
+                    )}
+                    <CardHeader
+                      className={cn(
+                        "items-center pb-4 text-center",
+                        plan.discount && "pt-8"
+                      )}
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-2">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <CardTitle className="text-xl font-bold">
+                        {plan.name}
+                      </CardTitle>
+                      <CardDescription className="pt-1">
+                        {plan.priceYearly !== "N/A" ? (
+                          <span className="text-4xl font-black tracking-tight text-foreground">
+                            {plan.priceYearly}
+                            <span className="text-sm font-normal text-muted-foreground">
+                              /ano
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-4xl font-black tracking-tight text-foreground">
+                            {plan.priceMonthly}
+                            <span className="text-sm font-normal text-muted-foreground">
+                              /mês
+                            </span>
+                          </span>
+                        )}
+                      </CardDescription>
+                      {plan.name === "Anual" && (
+                        <p className="text-xs text-emerald-500 font-medium">
+                          Equivalente a R$ 17,44/mês
+                        </p>
+                      )}
+                    </CardHeader>
+                    <CardContent className="flex-1">
+                      <ul className="space-y-2.5 text-sm text-muted-foreground">
+                        {plan.features.map((feature) => (
+                          <li key={feature} className="flex items-start gap-2.5">
+                            <Check className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+                            <span>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                    <CardFooter className="flex-col gap-2 pt-4">
+                      <TrackedCta
+                        href={linkHref}
+                        eventName="plan_cta"
+                        location="plans_section"
+                        planSelected={plan.name}
+                        variant={isRecommended ? "default" : "outline"}
+                        className="w-full rounded-xl font-semibold"
+                      >
+                        {plan.name === "Mensal"
+                          ? "Começar 14 Dias Grátis"
+                          : plan.name === "Teste"
+                            ? "Testar Gratuitamente"
+                            : "Assinar Plano Anual"}
+                      </TrackedCta>
+                      <p className="text-[11px] text-muted-foreground">
+                        {plan.name === "Anual"
+                          ? "Cancele quando quiser • Cartão ou PIX"
+                          : "Sem cartão necessário no teste"}
+                      </p>
+                    </CardFooter>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            9. FAQ ESSENCIAL + CTA FINAL AFETIVO & ACOLHEDOR
+           ================================================================ */}
+        <section id="duvidas" className="w-full py-20 md:py-24 scroll-mt-20">
+          <div className="container mx-auto px-4 md:px-6 max-w-3xl">
+            <div className="text-center mb-12 space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Perguntas Frequentes
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                Tudo explicado com transparência
+              </h2>
+            </div>
+
+            <HomeFaqAccordion items={HOME_FAQ_ITEMS} />
+
+            <div className="text-center mt-8">
+              <Link
+                href="/pricing#faq"
+                className="text-sm font-medium text-primary hover:underline underline-offset-4"
+              >
+                Ver todas as perguntas sobre segurança, LGPD e planos →
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* Final Emotional Sanctuary CTA */}
+        <section className="w-full py-20 md:py-24 px-4">
+          <div
+            className="container mx-auto max-w-5xl rounded-[2rem] border border-white/10 p-8 sm:p-14 text-center text-white shadow-2xl relative overflow-hidden"
+            style={{
+              background:
+                "radial-gradient(ellipse 80% 70% at 50% 20%, rgba(251, 191, 36, 0.16) 0%, rgba(37, 99, 235, 0.22) 45%, rgba(7, 13, 25, 0.98) 100%)",
+            }}
+          >
+            <div className="max-w-2xl mx-auto space-y-6 relative z-10">
+              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto">
+                <Heart className="w-6 h-6 text-amber-300 fill-amber-300/25" />
               </div>
-           </div>
-        </section>
-        
-        {/* Section 4: Institutional Video */}
-        <section className="w-full py-20 md:py-24 lg:py-28 bg-card/30">
-            <div className="container mx-auto px-4 md:px-6 text-center">
-                <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Existe Uma Solução Simples</h2>
-                <p className="mt-4 max-w-3xl mx-auto text-muted-foreground md:text-xl">Veja como proteger tudo em menos de 5 minutos</p>
-                <div className="mt-8 max-w-3xl mx-auto aspect-video bg-muted rounded-lg flex items-center justify-center image-glow">
-                    <video controls className="w-full h-full rounded-lg">
-                        <source src="/videos/video1.mp4" type="video/mp4" />
-                        Your browser does not support the video tag.
-                    </video>
-                </div>
-                <div className="mt-8 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 max-w-4xl mx-auto text-sm">
-                    <div className="flex items-center gap-2"><Check className="h-5 w-5 text-primary"/> Proteja senhas e acessos</div>
-                    <div className="flex items-center gap-2"><Check className="h-5 w-5 text-primary"/> Guarde localização de valores</div>
-                    <div className="flex items-center gap-2"><Check className="h-5 w-5 text-primary"/> Grave histórias e conselhos</div>
-                    <div className="flex items-center gap-2"><Check className="h-5 w-5 text-primary"/> Deixe últimas palavras</div>
-                    <div className="flex items-center gap-2 col-span-2 lg:grid-cols-1 justify-center"><Check className="h-5 w-5 text-primary"/> Entrega automática</div>
-                </div>
-                 <div className="mt-12 flex flex-col items-center gap-2">
-                    <Button asChild size="lg" className="button-glow">
-                        <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'video_cta', location: 'video_section' })}>Começar Agora (Teste por 14 dias)</Link>
-                    </Button>
-                    <p className="text-sm text-muted-foreground">✓ Teste por 14 dias  •  ✓ Sem precisar de cartão  •  ✓ Configure em 5 minutos</p>
-                </div>
+
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
+                O maior presente que você pode deixar cabe na sua voz e no seu{" "}
+                <span
+                  className="font-normal italic text-amber-200"
+                  style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                >
+                  cuidado hoje.
+                </span>
+              </h2>
+
+              <p className="text-slate-200/85 text-sm sm:text-base md:text-lg leading-relaxed">
+                Em menos de 5 minutos você abre seu cofre, planta o primeiro
+                retrato da sua Árvore Genealógica 3D e começa a eternizar suas
+                palavras para quem você ama.
+              </p>
+
+              <div className="pt-2 flex flex-col items-center gap-3">
+                <TrackedCta
+                  href="/signup?plan=mensal"
+                  eventName="final_cta"
+                  location="footer_section"
+                  size="lg"
+                  className="rounded-2xl px-8 h-12 text-base font-bold bg-white text-slate-950 hover:bg-slate-100 shadow-xl"
+                >
+                  <span>Preparar Minha Herança Digital Grátis</span>
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </TrackedCta>
+                <p className="text-xs text-slate-300/85">
+                  14 dias grátis • Sem cartão de crédito • Privacidade
+                  criptografada AES-256
+                </p>
+              </div>
             </div>
+          </div>
         </section>
-
-        {/* Section 5: Everything you can protect */}
-        <section className="w-full py-20 md:py-24 lg:py-28">
-            <div className="container mx-auto px-4 md:px-6">
-                <div className="text-center mb-12">
-                    <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Proteja TUDO Que Importa Para Sua Família</h2>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                     {problemCards.map((card) => {
-                        const Icon = card.icon;
-                        return(
-                        <div key={card.title} className="p-6">
-                            <Icon className="h-8 w-8 text-primary" />
-                            <h3 className="mt-4 text-xl font-bold">{card.title}</h3>
-                            <ul className="mt-2 space-y-1 text-sm text-muted-foreground list-disc list-inside">
-                                {card.points.map(point => <li key={point}>{point}</li>)}
-                            </ul>
-                        </div>
-                        )
-                    })}
-                </div>
-                 <div className="text-center mt-12">
-                    <Button asChild size="lg" className="button-glow">
-                        <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'everything_cta', location: 'everything_section' })}>Proteger Tudo Agora</Link>
-                    </Button>
-                </div>
-            </div>
-        </section>
-
-        {/* Section 6: How it works */}
-        <section className="w-full py-20 md:py-24 lg:py-28 bg-card/30">
-             <div className="container mx-auto px-4 md:px-6">
-                 <div className="text-center mb-16">
-                    <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Como Funciona (3 Passos Simples)</h2>
-                </div>
-                <div className="grid md:grid-cols-3 gap-12 text-center relative">
-                    <div className="absolute top-1/2 left-0 w-full h-0.5 bg-border -translate-y-1/2 hidden md:block"></div>
-                     <div className="relative flex flex-col items-center">
-                        <div className="flex items-center justify-center w-20 h-20 rounded-full bg-primary text-primary-foreground font-black text-3xl border-4 border-background mb-4">1</div>
-                        <p className="absolute -top-8 bg-card px-2 text-sm text-muted-foreground rounded-full">2 minutos</p>
-                        <h3 className="text-xl font-bold">Guarde Tudo</h3>
-                        <p className="mt-2 text-muted-foreground text-sm">Senhas de bancos, códigos de crypto (BlueWallet, Ledger), localização exata de valores escondidos, histórias de família, conselhos de vida, últimas palavras de amor. Tudo criptografado de ponta-a-ponta. Ninguém acessa. Nem nós.</p>
-                    </div>
-                     <div className="relative flex flex-col items-center">
-                        <div className="flex items-center justify-center w-20 h-20 rounded-full bg-primary text-primary-foreground font-black text-3xl border-4 border-background mb-4">2</div>
-                        <p className="absolute -top-8 bg-card px-2 text-sm text-muted-foreground rounded-full">2 minutos</p>
-                        <h3 className="text-xl font-bold">Defina Herdeiros</h3>
-                        <p className="mt-2 text-muted-foreground text-sm">Escolha quem recebe cada informação. Filhos recebem vídeos e conselhos. Esposa recebe senhas e finanças. Irmão recebe localização das joias. Você decide quem recebe o quê.</p>
-                    </div>
-                     <div className="relative flex flex-col items-center">
-                        <div className="flex items-center justify-center w-20 h-20 rounded-full bg-primary text-primary-foreground font-black text-3xl border-4 border-background mb-4">3</div>
-                        <p className="absolute -top-8 bg-card px-2 text-sm text-muted-foreground rounded-full">Automático</p>
-                        <h3 className="text-xl font-bold">Sistema Entrega</h3>
-                        <p className="mt-2 text-muted-foreground text-sm">Se você não fizer check-in por muito tempo (você escolhe: 7, 15, 30 ou 60 dias), entramos em contato com seus 3 contatos de verificação. Após confirmação, tudo é entregue automaticamente aos herdeiros através de páginas personalizadas e seguras.</p>
-                    </div>
-                </div>
-                 <div className="text-center mt-16">
-                     <p className="font-bold text-primary">Simples. Automático. Garantido.</p>
-                    <Button asChild size="lg" className="mt-4 button-glow">
-                        <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'howitworks_cta', location: 'howitworks_section' })}>Começar Agora (5 minutos)</Link>
-                    </Button>
-                </div>
-             </div>
-        </section>
-
-        {/* Section 7: Testimonials */}
-        <section className="w-full py-20 md:py-24 lg:py-28">
-            <div className="container mx-auto px-4 md:px-6">
-                <div className="text-center mb-12">
-                    <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Quem Já Preparou Sua Herança Digital</h2>
-                    <p className="mt-4 max-w-3xl mx-auto text-muted-foreground md:text-xl">Mais de 5.000 pessoas já garantiram que suas informações mais importantes chegarão aos seus amados</p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
-                    {testimonials.map(testimonial => (
-                        <Card key={testimonial.name} className="flex flex-col items-center text-center p-4">
-                            <div className="relative w-24 h-24">
-                                <Image src={testimonial.image} alt={testimonial.name} width={96} height={96} className="rounded-full object-cover" data-ai-hint={testimonial.imageHint} />
-                                <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 hover:opacity-100 transition-opacity">
-                                    <Video className="h-8 w-8 text-white"/>
-                                </div>
-                            </div>
-                            <CardHeader className="p-2 pt-4">
-                                <CardTitle className="text-base">{testimonial.name}</CardTitle>
-                                <CardDescription className="text-xs">{testimonial.title}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="p-2 flex-1">
-                                <p className="text-sm italic text-muted-foreground">"{testimonial.quote}"</p>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            </div>
-        </section>
-        
-        {/* Section 8: Plans */}
-        <section className="w-full py-20 md:py-24 lg:py-28 bg-card/30">
-            <div className="container mx-auto px-4 md:px-6">
-                <div className="text-center mb-12">
-                    <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl text-glow">Escolha Seu Plano</h2>
-                </div>
-                <div className="mx-auto grid max-w-5xl items-stretch gap-8 md:grid-cols-3">
-                    {MOCK_SUBSCRIPTION_PLANS.map((plan, index) => {
-                        const isRecommended = plan.name === "Mensal";
-                        const Icon = planIcons[plan.name] || Rocket;
-                        const linkHref = `/signup?plan=${plan.name.toLowerCase()}`;
-                        return (
-                        <Card
-                            key={plan.name}
-                            className={cn(
-                            "relative flex flex-col border-2 transition-transform duration-300 hover:scale-105",
-                            isRecommended ? "border-primary ring-2 ring-primary shadow-2xl" : "border-border"
-                            )}
-                        >
-                            {plan.discount && (
-                                <div className="absolute -top-4 right-1/2 translate-x-1/2 rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground shadow-lg">
-                                {plan.discount}
-                                </div>
-                            )}
-                            <CardHeader className={cn("items-center pb-4 text-center", plan.discount && "pt-8")}>
-                                <Icon className="mb-2 h-8 w-8 text-primary" />
-                                <CardTitle className="text-2xl font-bold">{plan.name}</CardTitle>
-                                <CardDescription className="font-semibold">
-                                    {plan.priceYearly !== "N/A"
-                                    ? <span className="text-4xl font-black tracking-tighter">{plan.priceYearly}<span className="text-sm font-normal">/ano</span></span>
-                                    : <span className="text-4xl font-black tracking-tighter">{plan.priceMonthly}<span className="text-sm font-normal">/mês</span></span>}
-                                </CardDescription>
-                                 {plan.name === 'Anual' && <p className="text-sm text-muted-foreground">(Equivalente a R$ 17,44/mês)</p>}
-                            </CardHeader>
-                            <CardContent className="flex-1 space-y-4">
-                                <ul className="space-y-2 text-sm text-muted-foreground">
-                                    {plan.features.map((feature) => (
-                                    <li key={feature} className="flex items-start gap-3">
-                                        <Check className="h-4 w-4 mt-1 text-primary flex-shrink-0" />
-                                        <span>{feature}</span>
-                                    </li>
-                                    ))}
-                                </ul>
-                            </CardContent>
-                            <CardFooter className="flex-col gap-2">
-                               <Button asChild className={cn("w-full", isRecommended && "button-glow")} variant={isRecommended ? "default" : "outline"}>
-                                    <Link href={linkHref} onClick={() => pushToDataLayer('cta_click', { button_name: 'plan_cta', location: 'plans_section', plan_selected: plan.name })}>
-                                        {plan.name === 'Mensal' ? 'Começar Teste Grátis' : plan.name === 'Teste' ? 'Começar Teste' : 'Assinar Agora'}
-                                    </Link>
-                                </Button>
-                                <p className="text-xs text-muted-foreground">
-                                    {plan.name === 'Anual' ? 'Cancele quando quiser' : 'Sem cartão necessário'}
-                                </p>
-                            </CardFooter>
-                        </Card>
-                        );
-                    })}
-                </div>
-                 <p className="mt-8 text-center text-sm font-semibold flex items-center justify-center gap-2 animate-pulse"><AlertTriangle className="h-4 w-4 text-yellow-300" /> Cada dia sem preparação é um dia de risco</p>
-            </div>
-        </section>
-        
-        {/* Section 9: Final CTA */}
-        <section className="w-full py-20 md:py-24 lg:py-28 bg-red-900 text-white">
-            <div className="container mx-auto px-4 md:px-6 text-center">
-                 <h2 className="text-3xl font-extrabold tracking-tighter sm:text-5xl">Não Deixe Seus Amados Sem Respostas</h2>
-                 <p className="mt-4 max-w-2xl mx-auto">Se você não estivesse aqui amanhã, sua família saberia:</p>
-                 <div className="mt-6 max-w-md mx-auto text-left space-y-2">
-                    <p className="flex items-center gap-2"><span className="text-red-400 font-bold text-xl">❌</span> Onde estão seus R$ 80 mil em Bitcoin?</p>
-                    <p className="flex items-center gap-2"><span className="text-red-400 font-bold text-xl">❌</span> Qual a senha do banco?</p>
-                    <p className="flex items-center gap-2"><span className="text-red-400 font-bold text-xl">❌</span> Onde estão as joias da avó?</p>
-                    <p className="flex items-center gap-2"><span className="text-red-400 font-bold text-xl">❌</span> A história do bisavô na guerra?</p>
-                    <p className="flex items-center gap-2"><span className="text-red-400 font-bold text-xl">❌</span> Suas últimas palavras de amor?</p>
-                 </div>
-                 <p className="mt-6 text-2xl font-bold">NÃO.</p>
-                 <p className="mt-1 text-xl">Tudo se perderia. Para sempre.</p>
-
-                 <p className="mt-12 text-xl font-bold text-yellow-300 flex items-center justify-center gap-2"><AlertTriangle/> 40% DAS PARTIDAS SÃO SÚBITAS. SEM AVISOS. SEM TEMPO.</p>
-                 <p className="mt-8 text-2xl font-semibold">Prepare sua herança digital HOJE. Leva menos de 5 minutos.</p>
-
-                 <div className="mt-8 flex flex-col items-center gap-2">
-                    <Button asChild size="lg" variant="outline" className="bg-white text-red-700 font-bold text-lg h-14 hover:bg-gray-200">
-                        <Link href="/signup?plan=mensal" onClick={() => pushToDataLayer('cta_click', { button_name: 'final_cta', location: 'footer_section' })}>Preparar Minha Herança Digital</Link>
-                    </Button>
-                    <div className="mt-4 text-sm space-y-2">
-                        <p className="flex items-center gap-2"><Check className="h-4 w-4 text-green-400"/> Teste por 14 dias</p>
-                        <p className="flex items-center gap-2"><Check className="h-4 w-4 text-green-400"/> Sem cartão necessário</p>
-                        <p className="flex items-center gap-2"><Check className="h-4 w-4 text-green-400"/> Configure em 5 minutos</p>
-                        <p className="flex items-center gap-2"><Check className="h-4 w-4 text-green-400"/> Cancele quando quiser</p>
-                    </div>
-                     <p className="mt-8 font-semibold">Mais de 5.000 famílias já estão protegidas</p>
-                 </div>
-            </div>
-        </section>
-
       </main>
+
       <LandingFooter />
     </div>
   );

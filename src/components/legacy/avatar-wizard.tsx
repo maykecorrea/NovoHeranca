@@ -133,6 +133,7 @@ export function AvatarWizard({
 }: AvatarWizardProps) {
   const { toast } = useToast();
   const [step, setStep] = useState(1);
+  const wizardTopRef = useRef<HTMLDivElement>(null);
 
   // Clone draft state
   const [cloneId, setCloneId] = useState(initialClone?.id || `clone_${Date.now()}`);
@@ -169,6 +170,7 @@ export function AvatarWizard({
   const [isInterviewRec, setIsInterviewRec] = useState(false);
   const interviewRecRef = useRef<MediaRecorder | null>(null);
   const interviewChunksRef = useRef<Blob[]>([]);
+  const interviewScrollRef = useRef<HTMLDivElement>(null);
   const interviewEndRef = useRef<HTMLDivElement>(null);
 
   const [selfNickname, setSelfNickname] = useState(initialClone?.selfNickname || '');
@@ -212,6 +214,7 @@ export function AvatarWizard({
   const [sendingChat, setSendingChat] = useState(false);
   const [customCalibrateNote, setCustomCalibrateNote] = useState('');
   const [calibrating, setCalibrating] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   // Step 5 state (WhatsApp Activation)
@@ -225,6 +228,30 @@ export function AvatarWizard({
 
   const resolvedRelationship =
     relationship === 'Outro' && customRelationship.trim() ? customRelationship.trim() : relationship;
+
+  // Always return to the top of the wizard whenever the user advances or goes back a step
+  useEffect(() => {
+    const scrollPageToTop = () => {
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
+      let parent: HTMLElement | null = wizardTopRef.current?.parentElement || null;
+      while (parent) {
+        if (parent.scrollTop > 0) {
+          parent.scrollTop = 0;
+        }
+        parent = parent.parentElement;
+      }
+    };
+
+    scrollPageToTop();
+    const raf = typeof window !== 'undefined' ? window.requestAnimationFrame(scrollPageToTop) : 0;
+    return () => {
+      if (raf && typeof window !== 'undefined') window.cancelAnimationFrame(raf);
+    };
+  }, [step]);
 
   // Check ElevenLabs status when entering Step 3
   useEffect(() => {
@@ -246,11 +273,21 @@ export function AvatarWizard({
   }, [step, settings.elevenlabsKey, elevenKeyInput]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTo({
+        top: chatScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
   }, [chatMessages]);
 
   useEffect(() => {
-    interviewEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (interviewScrollRef.current) {
+      interviewScrollRef.current.scrollTo({
+        top: interviewScrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
   }, [interviewChat, sendingInterview]);
 
   const currentSlots: PersonalitySlots = {
@@ -1032,7 +1069,7 @@ export function AvatarWizard({
   ];
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div ref={wizardTopRef} className="space-y-6 max-w-5xl mx-auto">
       {/* Header & Progress Stepper */}
       <div className="flex items-center justify-between gap-4">
         <div>
@@ -1267,13 +1304,14 @@ export function AvatarWizard({
                       key={chip.label}
                       type="button"
                       onClick={() => toggleTrait(chip.value)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all duration-200 ${
                         active
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-background border-border text-muted-foreground hover:border-primary/60'
+                          ? 'bg-gradient-to-r from-primary to-sky-500 text-white border-primary ring-2 ring-primary/35 shadow-[0_0_20px_-4px_hsl(var(--primary)/0.8)] scale-[1.03]'
+                          : 'bg-background/80 border-border text-muted-foreground hover:border-primary/60 hover:text-foreground hover:bg-primary/5'
                       }`}
                     >
-                      {chip.label}
+                      {active && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{chip.label}</span>
                     </button>
                   );
                 })}
@@ -1285,10 +1323,10 @@ export function AvatarWizard({
               <button
                 type="button"
                 onClick={() => setStep2Mode('chat')}
-                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                className={`p-4 rounded-xl border-2 text-left transition-all duration-200 ${
                   step2Mode === 'chat'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:border-primary/40'
+                    ? 'border-primary bg-gradient-to-br from-primary/20 via-primary/10 to-sky-500/5 ring-2 ring-primary/30 shadow-[0_0_24px_-6px_hsl(var(--primary)/0.65)]'
+                    : 'border-border bg-card hover:border-primary/40 hover:bg-primary/[0.03]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -1306,10 +1344,10 @@ export function AvatarWizard({
               <button
                 type="button"
                 onClick={() => setStep2Mode('write')}
-                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                className={`p-4 rounded-xl border-2 text-left transition-all duration-200 ${
                   step2Mode === 'write'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:border-primary/40'
+                    ? 'border-primary bg-gradient-to-br from-primary/20 via-primary/10 to-sky-500/5 ring-2 ring-primary/30 shadow-[0_0_24px_-6px_hsl(var(--primary)/0.65)]'
+                    : 'border-border bg-card hover:border-primary/40 hover:bg-primary/[0.03]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -1387,7 +1425,10 @@ export function AvatarWizard({
                   )}
 
                   {/* Mensagens da Conversa Fluida */}
-                  <div className="flex-1 p-4 space-y-3 overflow-y-auto min-h-[340px] max-h-[440px] bg-background/60">
+                  <div
+                    ref={interviewScrollRef}
+                    className="flex-1 p-4 space-y-3 overflow-y-auto min-h-[340px] max-h-[440px] bg-background/60"
+                  >
                     {interviewChat.map((msg) => {
                       const isUser = msg.role === 'user';
                       return (
@@ -2082,7 +2123,7 @@ export function AvatarWizard({
                 </div>
               </div>
 
-              <div className="flex-1 p-4 overflow-y-auto space-y-3">
+              <div ref={chatScrollRef} className="flex-1 p-4 overflow-y-auto space-y-3">
                 {chatMessages.map((msg) => {
                   const isUser = msg.sender === 'user';
                   return (
