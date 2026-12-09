@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
       script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.stripe.com https://js.stripe.com https://checkout.stripe.com https://www.google.com https://www.gstatic.com https://apis.google.com https://*.googleapis.com https://*.firebaseio.com;
       style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com https://*.stripe.com;
       img-src 'self' blob: data: https://*.stripe.com https://placehold.co https://images.unsplash.com https://picsum.photos https://storage.googleapis.com https://firebasestorage.googleapis.com https://*.googleapis.com https://*.gstatic.com;
-      media-src 'self' blob: https://storage.googleapis.com https://firebasestorage.googleapis.com;
+      media-src 'self' blob: data: https://storage.googleapis.com https://firebasestorage.googleapis.com;
       font-src 'self' https://fonts.gstatic.com https://*.gstatic.com;
       frame-src 'self' https://*.stripe.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://accounts.google.com https://*.firebaseapp.com https://www.google.com https://*.google.com;
       connect-src 'self' https://*.stripe.com https://api.stripe.com https://checkout.stripe.com https://*.googleapis.com wss://*.firebaseio.com https://*.firebase.com;

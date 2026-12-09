@@ -1,0 +1,2035 @@
+"use client";
+
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Search,
+  Sparkles,
+  PlusCircle,
+  Eye,
+  ZoomIn,
+  ZoomOut,
+  Orbit,
+  RefreshCw,
+  BookOpen,
+  MessageCircle,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Zap,
+  Layers,
+  TreePine,
+  ArrowDown,
+  Scan,
+} from 'lucide-react';
+import {
+  SIMULATION_GENEALOGICAL_FAMILY,
+  classifyGenealogicalTier,
+  classifyGenerationTier,
+  computeGenealogicalCardPositions,
+  type CardPosition3D,
+  type GenerationTierInfo,
+} from '@/lib/legacy/genealogy-utils';
+import type { UnifiedTreeMember } from '@/lib/types';
+
+interface GenealogicalTree3DProps {
+  members: UnifiedTreeMember[];
+  guardianKeyId?: string | null;
+  initialFocusMemberId?: string | null;
+  onAddMember: () => void;
+  onOpenTimeline: (member: UnifiedTreeMember) => void;
+  onOpenChat: (member: UnifiedTreeMember) => void;
+}
+
+type FruitEntry = {
+  mesh: THREE.Mesh;
+  member: UnifiedTreeMember;
+  fruitIndex: number;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  isHovered: boolean;
+  isGuardian: boolean;
+};
+
+type LineageEntry = {
+  index: number;
+  member: UnifiedTreeMember;
+  isGuardian: boolean;
+  genInfo: GenerationTierInfo;
+  eloOrder: number;
+};
+
+type FlyAnim = {
+  startTime: number;
+  duration: number;
+  startCam: THREE.Vector3;
+  endCam: THREE.Vector3;
+  startTarget: THREE.Vector3;
+  endTarget: THREE.Vector3;
+};
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  const imgRatio = img.naturalWidth / img.naturalHeight;
+  const targetRatio = w / h;
+  let sx = 0;
+  let sy = 0;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+  if (imgRatio > targetRatio) {
+    sw = img.naturalHeight * targetRatio;
+    sx = (img.naturalWidth - sw) / 2;
+  } else {
+    sh = img.naturalWidth / targetRatio;
+    sy = (img.naturalHeight - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+function drawMolduraCornerAccents(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  w: number,
+  h: number,
+  inset: number,
+  armLen: number,
+  strokeColor: string
+) {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  const corners = [
+    [ox + inset, oy + inset, 1, 1],
+    [ox + w - inset, oy + inset, -1, 1],
+    [ox + inset, oy + h - inset, 1, -1],
+    [ox + w - inset, oy + h - inset, -1, -1],
+  ];
+  for (const [cx, cy, dx, dy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * armLen, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * armLen);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function buildPBRTextures() {
+  const wrapRepeat = (tex: THREE.CanvasTexture, rx: number, ry: number) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(rx, ry);
+    return tex;
+  };
+
+  // 1. Bokeh glow
+  const bokehCanvas = document.createElement('canvas');
+  bokehCanvas.width = 128;
+  bokehCanvas.height = 128;
+  const bCtx = bokehCanvas.getContext('2d')!;
+  const bGrad = bCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  bGrad.addColorStop(0, 'rgba(255, 250, 235, 1)');
+  bGrad.addColorStop(0.25, 'rgba(245, 209, 148, 0.75)');
+  bGrad.addColorStop(0.6, 'rgba(217, 119, 6, 0.22)');
+  bGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  bCtx.fillStyle = bGrad;
+  bCtx.fillRect(0, 0, 128, 128);
+  const bokehTex = new THREE.CanvasTexture(bokehCanvas);
+
+  // 2. Oak Bark Albedo + Bump
+  const barkW = 512;
+  const barkH = 512;
+  const albedoCanvas = document.createElement('canvas');
+  const bumpCanvas = document.createElement('canvas');
+  albedoCanvas.width = bumpCanvas.width = barkW;
+  albedoCanvas.height = bumpCanvas.height = barkH;
+  const aCtx = albedoCanvas.getContext('2d')!;
+  const hCtx = bumpCanvas.getContext('2d')!;
+
+  const baseGrad = aCtx.createLinearGradient(0, 0, 0, barkH);
+  baseGrad.addColorStop(0, '#5c3a21');
+  baseGrad.addColorStop(0.5, '#4f311b');
+  baseGrad.addColorStop(1, '#5c3a21');
+  aCtx.fillStyle = baseGrad;
+  aCtx.fillRect(0, 0, barkW, barkH);
+
+  hCtx.fillStyle = '#606060';
+  hCtx.fillRect(0, 0, barkW, barkH);
+
+  for (let i = 0; i < 450; i++) {
+    const x = (i / 450) * barkW + Math.sin(i * 11.7) * 5;
+    const width = 1.2 + (i % 5) * 1.1;
+    const isCrevice = i % 4 === 0;
+    aCtx.strokeStyle = isCrevice
+      ? 'rgba(32, 18, 9, 0.75)'
+      : i % 2 === 0
+        ? 'rgba(138, 94, 58, 0.55)'
+        : 'rgba(110, 72, 42, 0.50)';
+    aCtx.lineWidth = width;
+    aCtx.beginPath();
+
+    hCtx.strokeStyle = isCrevice ? 'rgba(20, 20, 20, 0.85)' : 'rgba(225, 225, 225, 0.6)';
+    hCtx.lineWidth = width;
+    hCtx.beginPath();
+
+    for (let y = -16; y <= barkH + 16; y += 24) {
+      const wave = Math.sin((y / barkH) * Math.PI * 4 + i * 0.5) * 5;
+      if (y === -16) {
+        aCtx.moveTo(x + wave, y);
+        hCtx.moveTo(x + wave, y);
+      } else {
+        aCtx.lineTo(x + wave, y);
+        hCtx.lineTo(x + wave, y);
+      }
+    }
+    aCtx.stroke();
+    hCtx.stroke();
+  }
+
+  const barkAlbedo = wrapRepeat(new THREE.CanvasTexture(albedoCanvas), 1, 1);
+  const barkBump = wrapRepeat(new THREE.CanvasTexture(bumpCanvas), 1, 1);
+
+  // 3. Moss Carpet
+  const mossCanvas = document.createElement('canvas');
+  mossCanvas.width = 256;
+  mossCanvas.height = 256;
+  const msCtx = mossCanvas.getContext('2d')!;
+  msCtx.fillStyle = '#0e291e';
+  msCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 500; i++) {
+    const mx = (i * 97.3) % 256;
+    const my = (i * 179.7) % 256;
+    const mr = 3 + (i % 6) * 1.8;
+    const tone = i % 5;
+    msCtx.fillStyle =
+      tone === 0
+        ? 'rgba(6, 78, 59, 0.65)'
+        : tone === 1
+          ? 'rgba(16, 185, 129, 0.35)'
+          : tone === 2
+            ? 'rgba(52, 211, 153, 0.22)'
+            : tone === 3
+              ? 'rgba(180, 83, 9, 0.25)'
+              : 'rgba(20, 45, 32, 0.7)';
+    msCtx.beginPath();
+    msCtx.arc(mx, my, mr, 0, Math.PI * 2);
+    msCtx.fill();
+  }
+  const mossAlbedo = wrapRepeat(new THREE.CanvasTexture(mossCanvas), 3, 3);
+
+  // 4. Botanical Oak Foliage
+  const folCanvas = document.createElement('canvas');
+  const folBumpCanvas = document.createElement('canvas');
+  folCanvas.width = folBumpCanvas.width = 512;
+  folCanvas.height = folBumpCanvas.height = 512;
+  const fCtx2 = folCanvas.getContext('2d')!;
+  const fbCtx = folBumpCanvas.getContext('2d')!;
+
+  const fBaseGrad = fCtx2.createRadialGradient(256, 256, 60, 256, 256, 340);
+  fBaseGrad.addColorStop(0, '#052b19');
+  fBaseGrad.addColorStop(0.6, '#031f12');
+  fBaseGrad.addColorStop(1, '#02150c');
+  fCtx2.fillStyle = fBaseGrad;
+  fCtx2.fillRect(0, 0, 512, 512);
+
+  fbCtx.fillStyle = '#3a3a3a';
+  fbCtx.fillRect(0, 0, 512, 512);
+
+  const drawOakLeaf = (ctx: CanvasRenderingContext2D, sz: number) => {
+    ctx.beginPath();
+    ctx.moveTo(0, -sz);
+    ctx.bezierCurveTo(sz * 0.42, -sz * 0.75, sz * 0.52, -sz * 0.55, sz * 0.32, -sz * 0.4);
+    ctx.bezierCurveTo(sz * 0.62, -sz * 0.25, sz * 0.68, 0.05, sz * 0.38, 0.2);
+    ctx.bezierCurveTo(sz * 0.58, 0.42, sz * 0.44, 0.72, 0, sz);
+    ctx.bezierCurveTo(-sz * 0.44, 0.72, -sz * 0.58, 0.42, -sz * 0.38, 0.2);
+    ctx.bezierCurveTo(-sz * 0.68, 0.05, -sz * 0.62, -sz * 0.25, -sz * 0.32, -sz * 0.4);
+    ctx.bezierCurveTo(-sz * 0.52, -sz * 0.55, -sz * 0.42, -sz * 0.75, 0, -sz);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  const leafColors = [
+    '#054326',
+    '#0b6b3a',
+    '#15803d',
+    '#16a34a',
+    '#22c55e',
+    '#4ade80',
+    '#65a30d',
+    '#84cc16',
+    '#d97706',
+  ];
+
+  for (let i = 0; i < 1100; i++) {
+    const lx = (i * 277.3) % 512;
+    const ly = (i * 449.1) % 512;
+    const ang = (i * 0.83) % (Math.PI * 2);
+    const sz = 10 + (i % 7) * 2.1;
+    const colIdx = (i + Math.floor(i / 11)) % leafColors.length;
+
+    fCtx2.save();
+    fCtx2.translate(lx, ly);
+    fCtx2.rotate(ang);
+    fCtx2.fillStyle = leafColors[colIdx];
+    drawOakLeaf(fCtx2, sz);
+    fCtx2.restore();
+
+    fbCtx.save();
+    fbCtx.translate(lx, ly);
+    fbCtx.rotate(ang);
+    fbCtx.fillStyle = colIdx >= 6 ? '#d0d0d0' : '#888888';
+    drawOakLeaf(fbCtx, sz * 0.95);
+    fbCtx.restore();
+  }
+
+  const foliageAlbedo = wrapRepeat(new THREE.CanvasTexture(folCanvas), 1.5, 1.5);
+  const foliageBump = wrapRepeat(new THREE.CanvasTexture(folBumpCanvas), 1.5, 1.5);
+
+  return { bokehTex, barkAlbedo, barkBump, mossAlbedo, foliageAlbedo, foliageBump };
+}
+
+function buildSculptedBranchGeometry(
+  curve: THREE.CatmullRomCurve3,
+  radiusStart: number,
+  radiusEnd: number,
+  tubularSegments = 28,
+  radialSegments = 14,
+  fluteAmp = 0.06
+) {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const vertices: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const vTemp = new THREE.Vector3();
+  const nTemp = new THREE.Vector3();
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const u = i / tubularSegments;
+    const point = curve.getPointAt(u);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    const baseRadius = radiusStart * Math.pow(1 - u, 0.82) + radiusEnd * Math.pow(u, 0.82);
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const v = (j / radialSegments) * Math.PI * 2;
+      const flute = Math.sin(v * 6 + u * 6) * fluteAmp * (1 - u * 0.5);
+      const r = Math.max(0.012, baseRadius * (1 + flute));
+
+      const cosV = -Math.cos(v);
+      const sinV = Math.sin(v);
+
+      nTemp
+        .set(cosV * N.x + sinV * B.x, cosV * N.y + sinV * B.y, cosV * N.z + sinV * B.z)
+        .normalize();
+
+      vTemp.copy(point).addScaledVector(nTemp, r);
+      vertices.push(vTemp.x, vTemp.y, vTemp.z);
+      normals.push(nTemp.x, nTemp.y, nTemp.z);
+      uvs.push(j / radialSegments, u * 2.0);
+    }
+  }
+
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * (radialSegments + 1) + (j + 1);
+      const b = i * (radialSegments + 1) + j;
+      const c = (i + 1) * (radialSegments + 1) + j;
+      const d = (i + 1) * (radialSegments + 1) + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createGenealogicalCardMesh(
+  member: UnifiedTreeMember,
+  idx: number,
+  isGuardian: boolean,
+  pos: CardPosition3D
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 800;
+  const ctx = canvas.getContext('2d')!;
+
+  const tierInfo = pos.item?.tierInfo || classifyGenealogicalTier(member, isGuardian, idx);
+  const ox = 32;
+  const oy = 32;
+  const cardW = 1216;
+  const cardH = 736;
+  const cornerR = 48;
+
+  // Shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 16;
+  ctx.fillStyle = '#ffffff';
+  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
+  ctx.fill();
+  ctx.restore();
+
+  // Base ivory/emerald card
+  const bgGrad = ctx.createLinearGradient(ox, oy, ox, oy + cardH);
+  if (isGuardian) {
+    bgGrad.addColorStop(0, '#ffffff');
+    bgGrad.addColorStop(0.45, '#f4fbf7');
+    bgGrad.addColorStop(1, '#e3f6ec');
+  } else {
+    bgGrad.addColorStop(0, '#ffffff');
+    bgGrad.addColorStop(0.45, '#fdfbf7');
+    bgGrad.addColorStop(1, '#f6eee2');
+  }
+  ctx.fillStyle = bgGrad;
+  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
+  ctx.fill();
+
+  // Metallic gold / emerald bevel border
+  const goldGrad = ctx.createLinearGradient(ox, oy, ox + cardW, oy + cardH);
+  if (isGuardian) {
+    goldGrad.addColorStop(0, '#065f46');
+    goldGrad.addColorStop(0.25, '#059669');
+    goldGrad.addColorStop(0.5, '#6ee7b7');
+    goldGrad.addColorStop(0.75, '#10b981');
+    goldGrad.addColorStop(1, '#064e3b');
+  } else {
+    goldGrad.addColorStop(0, '#92400e');
+    goldGrad.addColorStop(0.25, '#d97706');
+    goldGrad.addColorStop(0.5, '#fef08a');
+    goldGrad.addColorStop(0.75, '#f59e0b');
+    goldGrad.addColorStop(1, '#78350f');
+  }
+
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = goldGrad;
+  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
+  ctx.stroke();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isGuardian ? 'rgba(5, 150, 105, 0.55)' : 'rgba(180, 130, 60, 0.55)';
+  drawRoundedRectPath(ctx, ox + 16, oy + 16, cardW - 32, cardH - 32, cornerR - 12);
+  ctx.stroke();
+
+  drawMolduraCornerAccents(ctx, ox, oy, cardW, cardH, 22, 28, isGuardian ? '#10b981' : '#f59e0b');
+
+  // Square portrait frame
+  const photoX = ox + 44;
+  const photoY = oy + 44;
+  const photoSize = cardH - 88;
+  const photoCornerR = 36;
+
+  const renderPhotoContent = (sourceImg: HTMLImageElement | null = null) => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = '#000000';
+    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
+    ctx.clip();
+
+    if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
+      drawCoverImage(ctx, sourceImg, photoX, photoY, photoSize, photoSize);
+    } else {
+      const phGrad = ctx.createLinearGradient(photoX, photoY, photoX + photoSize, photoY + photoSize);
+      if (isGuardian) {
+        phGrad.addColorStop(0, '#047857');
+        phGrad.addColorStop(1, '#064e3b');
+      } else {
+        phGrad.addColorStop(0, '#d97706');
+        phGrad.addColorStop(1, '#92400e');
+      }
+      ctx.fillStyle = phGrad;
+      ctx.fillRect(photoX, photoY, photoSize, photoSize);
+
+      const rawName = (member.name || 'Membro').trim();
+      const nameParts = rawName.split(/\s+/);
+      const initials =
+        nameParts.length >= 2
+          ? (nameParts[0][0] + nameParts[1][0]).toUpperCase()
+          : rawName.slice(0, 2).toUpperCase();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 150px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(initials, photoX + photoSize / 2, photoY + photoSize / 2);
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = goldGrad;
+    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
+    ctx.stroke();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    drawRoundedRectPath(ctx, photoX + 6, photoY + 6, photoSize - 12, photoSize - 12, photoCornerR - 6);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  renderPhotoContent(null);
+
+  // Right-side info column
+  const infoLeftX = photoX + photoSize + 44;
+  const infoWidth = ox + cardW - 36 - infoLeftX;
+
+  const pillY = oy + 56;
+  const pillH = 68;
+  const badgeText = (
+    isGuardian ? 'GUARDIÃO DA CHAVE' : member.relationship || tierInfo.badge || 'FAMÍLIA'
+  ).toUpperCase();
+  ctx.font = 'bold 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const pillW = Math.min(infoWidth, ctx.measureText(badgeText).width + 44);
+
+  ctx.fillStyle = isGuardian ? '#059669' : tierInfo.color || '#b45309';
+  drawRoundedRectPath(ctx, infoLeftX, pillY, pillW, pillH, 18);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeText, infoLeftX + 22, pillY + pillH / 2);
+
+  // Name
+  const rawName = (member.name || 'Membro da Família').trim();
+  let nameFontSize = 54;
+  ctx.font = `bold ${nameFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  while (nameFontSize > 34 && ctx.measureText(rawName).width > infoWidth) {
+    nameFontSize -= 2;
+    ctx.font = `bold ${nameFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  }
+  let displayName = rawName;
+  if (ctx.measureText(displayName).width > infoWidth) {
+    while (displayName.length > 4 && ctx.measureText(displayName + '...').width > infoWidth) {
+      displayName = displayName.slice(0, -1);
+    }
+    displayName += '...';
+  }
+
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(displayName, infoLeftX, oy + 245);
+
+  // Age & relationship
+  ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.fillStyle = '#334155';
+  const ageDetail = member.age ? `${member.age} anos` : 'Vínculo Familiar';
+  const relDetail = member.relationship ? ` • ${member.relationship}` : '';
+  let metaLine = ageDetail + relDetail;
+  if (ctx.measureText(metaLine).width > infoWidth) metaLine = ageDetail;
+  ctx.fillText(metaLine, infoLeftX, oy + 370);
+
+  // Status badge
+  const statusY = oy + 460;
+  const statusH = 56;
+  const statusLabel = member.isDigitalRelative
+    ? 'Avatar Digital Ativo'
+    : isGuardian
+      ? 'Guardião do Legado'
+      : member.isRecipient
+        ? 'Herdeiro Digital'
+        : 'Memória Preservada';
+  ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const statusW = Math.min(infoWidth, ctx.measureText(statusLabel).width + 36);
+
+  ctx.fillStyle = member.isDigitalRelative ? 'rgba(16, 185, 129, 0.15)' : 'rgba(217, 119, 6, 0.14)';
+  ctx.strokeStyle = member.isDigitalRelative ? '#10b981' : '#d97706';
+  ctx.lineWidth = 2.5;
+  drawRoundedRectPath(ctx, infoLeftX, statusY, statusW, statusH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = member.isDigitalRelative ? '#065f46' : '#92400e';
+  ctx.fillText(statusLabel, infoLeftX + 18, statusY + statusH / 2);
+
+  // Minha Herança Digital seal
+  const sealY = oy + 580;
+  ctx.strokeStyle = 'rgba(180, 130, 60, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(infoLeftX, sealY);
+  ctx.lineTo(infoLeftX + infoWidth, sealY);
+  ctx.stroke();
+
+  ctx.font = 'italic 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.fillStyle = '#64748b';
+  ctx.fillText('Minha Herança Digital • Árvore', infoLeftX, sealY + 44);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+
+  if (member.avatarUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      renderPhotoContent(img);
+      tex.needsUpdate = true;
+    };
+    img.src = member.avatarUrl;
+  }
+
+  const cardGeo = new THREE.PlaneGeometry(5.5, 3.45);
+  const cardMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.15,
+    side: THREE.DoubleSide,
+    depthTest: true,
+    depthWrite: true,
+  });
+
+  const mesh = new THREE.Mesh(cardGeo, cardMat);
+  mesh.renderOrder = 999;
+  mesh.position.set(pos.x, pos.y, pos.z);
+  mesh.userData = {
+    member,
+    fruitIndex: idx,
+    baseX: pos.x,
+    baseY: pos.y,
+    baseZ: pos.z,
+    isGuardian,
+  };
+
+  return { mesh, tex };
+}
+
+export function GenealogicalTree3D({
+  members,
+  guardianKeyId = null,
+  initialFocusMemberId = null,
+  onAddMember,
+  onOpenTimeline,
+  onOpenChat,
+}: GenealogicalTree3DProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const fioViewportRef = useRef<HTMLDivElement>(null);
+  const fioPanelRef = useRef<HTMLDivElement>(null);
+
+  const [simMode, setSimMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [activeFruitIndex, setActiveFruitIndex] = useState<number | null>(null);
+  const [showScrollHint, setShowScrollHint] = useState(false);
+  const [fioShowAllMode, setFioShowAllMode] = useState(false);
+  const [fioSurgeKey, setFioSurgeKey] = useState(0);
+  const [autoRotateOn, setAutoRotateOn] = useState(false);
+
+  // Refs for Three.js scene objects
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const canopyGroupRef = useRef<THREE.Group | null>(null);
+  const soulNetworkGroupRef = useRef<THREE.Group | null>(null);
+  const soulWebLinesRef = useRef<THREE.LineSegments | null>(null);
+  const fruitsRef = useRef<FruitEntry[]>([]);
+  const flyAnimRef = useRef<FlyAnim | null>(null);
+  const activeFruitIndexRef = useRef<number | null>(null);
+
+  const activeFamily = useMemo(() => {
+    if (simMode) return SIMULATION_GENEALOGICAL_FAMILY;
+    return members.length > 0 ? members : [];
+  }, [simMode, members]);
+
+  const orderedLineage = useMemo<LineageEntry[]>(() => {
+    const entries: LineageEntry[] = activeFamily.map((member, index) => ({
+      index,
+      member,
+      isGuardian: guardianKeyId === member.id || Boolean(member.isGuardian),
+      genInfo: classifyGenerationTier(member, index),
+      eloOrder: index + 1,
+    }));
+
+    const real = entries.filter((e) => !e.member.isSimulated);
+    real.sort((a, b) => {
+      if (a.genInfo.tier !== b.genInfo.tier) return a.genInfo.tier - b.genInfo.tier;
+      const ageA = parseInt(String(a.member.age ?? ''), 10) || 0;
+      const ageB = parseInt(String(b.member.age ?? ''), 10) || 0;
+      return ageB - ageA;
+    });
+    const sim = entries.filter((e) => e.member.isSimulated);
+    const combined = [...real, ...sim];
+    combined.forEach((item, idx) => {
+      item.eloOrder = idx + 1;
+    });
+    return combined;
+  }, [activeFamily, guardianKeyId]);
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return activeFamily
+      .map((member, index) => ({ member, index }))
+      .filter(
+        ({ member, index }) =>
+          member.name.toLowerCase().includes(q) ||
+          (member.relationship || '').toLowerCase().includes(q) ||
+          String(index + 1) === q
+      )
+      .slice(0, 10);
+  }, [searchQuery, activeFamily]);
+
+  const resetCameraView = useCallback(() => {
+    setActiveFruitIndex(null);
+    activeFruitIndexRef.current = null;
+    setShowScrollHint(false);
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    const container = containerRef.current;
+    if (!cam || !ctrl) return;
+    const aspect = (container?.clientWidth || 1000) / (container?.clientHeight || 640) || 1.6;
+    const targetY = 22.5;
+    const targetZ = Math.max(72.0, 68.0 / aspect);
+    flyAnimRef.current = {
+      startTime: performance.now(),
+      duration: 850,
+      startCam: cam.position.clone(),
+      endCam: new THREE.Vector3(0, targetY, targetZ),
+      startTarget: ctrl.target.clone(),
+      endTarget: new THREE.Vector3(0, targetY, 0),
+    };
+  }, []);
+
+  const flyToFruit = useCallback((fruitIndex: number) => {
+    const fruit = fruitsRef.current[fruitIndex];
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!fruit || !cam || !ctrl) return;
+
+    setActiveFruitIndex(fruitIndex);
+    activeFruitIndexRef.current = fruitIndex;
+    setFioShowAllMode(false);
+    setShowScrollHint(true);
+    setFioSurgeKey((k) => k + 1);
+
+    const targetPos = new THREE.Vector3();
+    fruit.mesh.getWorldPosition(targetPos);
+    const endCamPos = new THREE.Vector3(targetPos.x, targetPos.y, targetPos.z + 5.8);
+
+    ctrl.autoRotate = false;
+    setAutoRotateOn(false);
+    flyAnimRef.current = {
+      startTime: performance.now(),
+      duration: 900,
+      startCam: cam.position.clone(),
+      endCam: endCamPos,
+      startTarget: ctrl.target.clone(),
+      endTarget: targetPos.clone(),
+    };
+  }, []);
+
+  const navigateAdjacent = useCallback(
+    (direction: number) => {
+      const total = fruitsRef.current.length;
+      if (total === 0) return;
+      const cur = activeFruitIndexRef.current ?? 0;
+      const nextIdx = (cur + direction + total) % total;
+      flyToFruit(nextIdx);
+    },
+    [flyToFruit]
+  );
+
+  const zoomCamera = useCallback((zoomIn: boolean) => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    const offset = zoomIn
+      ? new THREE.Vector3().subVectors(ctrl.target, cam.position).multiplyScalar(0.22)
+      : new THREE.Vector3().subVectors(cam.position, ctrl.target).multiplyScalar(0.22);
+    flyAnimRef.current = {
+      startTime: performance.now(),
+      duration: 320,
+      startCam: cam.position.clone(),
+      endCam: cam.position.clone().add(offset),
+      startTarget: ctrl.target.clone(),
+      endTarget: ctrl.target.clone(),
+    };
+  }, []);
+
+  // Initialize Three.js scene once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 620;
+    const aspect = width / height || 1.5;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x05060a, 0.011);
+    sceneRef.current = scene;
+
+    const initialCamY = 22.5;
+    const initialCamZ = Math.max(72.0, 68.0 / aspect);
+    const camera = new THREE.PerspectiveCamera(44, aspect, 0.1, 1000);
+    camera.position.set(0, initialCamY, initialCamZ);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.98;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxDistance = 260;
+    controls.minDistance = 3.5;
+    controls.minAzimuthAngle = -0.22;
+    controls.maxAzimuthAngle = 0.22;
+    controls.minPolarAngle = Math.PI / 2 - 0.18;
+    controls.maxPolarAngle = Math.PI / 2 + 0.18;
+    controls.target.set(0, initialCamY, 0);
+    controls.autoRotate = false;
+    controls.enablePan = true;
+    controls.enableZoom = true;
+    controlsRef.current = controls;
+
+    // Lights
+    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x3b2313, 0.9));
+    const keySun = new THREE.DirectionalLight(0xffedd5, 1.15);
+    keySun.position.set(16, 28, 22);
+    scene.add(keySun);
+
+    const fillSun = new THREE.DirectionalLight(0xfde68a, 0.85);
+    fillSun.position.set(-18, 22, 20);
+    scene.add(fillSun);
+
+    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 0.85, 45);
+    goldenCanopyLight.position.set(0, 12.5, -2.0);
+    scene.add(goldenCanopyLight);
+
+    const heartCoreLight = new THREE.PointLight(0xf59e0b, 0.7, 30);
+    heartCoreLight.position.set(0, 5.5, 0.8);
+    scene.add(heartCoreLight);
+
+    const foliageBacklight = new THREE.DirectionalLight(0xdcfce7, 0.85);
+    foliageBacklight.position.set(-14, 38, -26);
+    scene.add(foliageBacklight);
+
+    // Build Procedural Oak Tree
+    const pbr = buildPBRTextures();
+    const treeGroup = new THREE.Group();
+
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: pbr.barkAlbedo,
+      bumpMap: pbr.barkBump,
+      bumpScale: 0.22,
+      color: 0x8a5a36,
+      roughness: 0.82,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    const sunlitFoliageMat = new THREE.MeshStandardMaterial({
+      map: pbr.foliageAlbedo,
+      bumpMap: pbr.foliageBump,
+      bumpScale: 0.18,
+      color: 0x4a8c3f,
+      roughness: 0.68,
+      metalness: 0.05,
+    });
+    const deepFoliageMat = new THREE.MeshStandardMaterial({
+      map: pbr.foliageAlbedo,
+      bumpMap: pbr.foliageBump,
+      bumpScale: 0.16,
+      color: 0x245426,
+      roughness: 0.84,
+      metalness: 0.03,
+    });
+    const oliveFoliageMat = new THREE.MeshStandardMaterial({
+      map: pbr.foliageAlbedo,
+      bumpMap: pbr.foliageBump,
+      bumpScale: 0.16,
+      color: 0x769b3e,
+      roughness: 0.72,
+      metalness: 0.06,
+    });
+    const goldenAcornMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.22,
+      metalness: 0.85,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.35,
+    });
+    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.88, metalness: 0.06 });
+    const runeStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.9,
+      metalness: 0.1,
+      bumpMap: pbr.barkBump,
+      bumpScale: 0.08,
+    });
+
+    // Sanctuary mound
+    const moundGeo = new THREE.CylinderGeometry(8.5, 11.5, 0.65, 48, 2);
+    const moundMat = new THREE.MeshStandardMaterial({
+      map: pbr.mossAlbedo,
+      bumpMap: pbr.barkBump,
+      bumpScale: 0.14,
+      color: 0x2e4a28,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    const moundMesh = new THREE.Mesh(moundGeo, moundMat);
+    moundMesh.position.y = -0.32;
+    treeGroup.add(moundMesh);
+
+    for (let s = 0; s < 6; s++) {
+      const sAngle = (s / 6) * Math.PI * 2 + 0.3;
+      const stoneMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), runeStoneMat);
+      stoneMesh.position.set(Math.cos(sAngle) * 7.8, 0.15, Math.sin(sAngle) * 3.5);
+      stoneMesh.scale.set(1.0, 0.65, 0.85);
+      stoneMesh.rotation.set(0.2, sAngle, 0.15);
+      treeGroup.add(stoneMesh);
+    }
+
+    // Roots
+    const rootPoints: number[][][] = [
+      [[-0.4, 1.8, 0], [-2.2, 0.8, 0.4], [-5.0, 0.25, 0.8], [-8.2, -0.25, 1.2]],
+      [[-0.6, 1.5, 0.4], [-2.0, 0.65, 1.6], [-4.2, 0.15, 2.4], [-6.5, -0.25, 2.8]],
+      [[-0.5, 1.6, -0.4], [-2.6, 0.7, -1.2], [-5.5, 0.2, -1.8], [-8.0, -0.25, -2.2]],
+      [[-0.3, 1.2, 0.6], [-1.4, 0.45, 1.8], [-3.2, 0.05, 2.6]],
+      [[0.4, 1.8, 0], [2.2, 0.8, 0.4], [5.0, 0.25, 0.8], [8.2, -0.25, 1.2]],
+      [[0.6, 1.5, 0.4], [2.0, 0.65, 1.6], [4.2, 0.15, 2.4], [6.5, -0.25, 2.8]],
+      [[0.5, 1.6, -0.4], [2.6, 0.7, -1.2], [5.5, 0.2, -1.8], [8.0, -0.25, -2.2]],
+      [[0.3, 1.2, 0.6], [1.4, 0.45, 1.8], [3.2, 0.05, 2.6]],
+    ];
+    rootPoints.forEach((pts) => {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      treeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, 0.52, 0.08, 20, 12, 0.08), barkMat));
+    });
+
+    const livingTreeGroup = new THREE.Group();
+    treeGroup.add(livingTreeGroup);
+
+    // Master trunk & scaffold pillars
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.25, -0.55),
+      new THREE.Vector3(-0.15, 2.8, -0.7),
+      new THREE.Vector3(0.2, 6.5, -0.85),
+      new THREE.Vector3(-0.1, 11.5, -0.95),
+      new THREE.Vector3(0.15, 18.0, -1.0),
+      new THREE.Vector3(-0.1, 26.0, -1.02),
+      new THREE.Vector3(0.05, 33.5, -1.05),
+      new THREE.Vector3(0, 39.5, -1.08),
+    ]);
+    const trunkMesh = new THREE.Mesh(buildSculptedBranchGeometry(trunkCurve, 1.65, 0.28, 40, 18, 0.08), barkMat);
+    livingTreeGroup.add(trunkMesh);
+
+    const boughSpecs: Array<{ pts: number[][]; r0: number; r1: number }> = [
+      { pts: [[-0.1, 1.8, -0.65], [-0.35, 3.8, -0.75], [-1.6, 6.2, -0.85], [-4.5, 9.5, -0.95], [-8.5, 13.0, -1.0], [-13.5, 16.5, -1.05]], r0: 1.05, r1: 0.24 },
+      { pts: [[0.1, 1.8, -0.65], [0.35, 3.8, -0.75], [1.6, 6.2, -0.85], [4.5, 9.5, -0.95], [8.5, 13.0, -1.0], [13.5, 16.5, -1.05]], r0: 1.05, r1: 0.24 },
+      { pts: [[-0.15, 2.8, -0.35], [-0.6, 4.2, -0.45], [-2.8, 5.2, -0.55], [-8.5, 6.4, -0.68], [-15.5, 7.5, -0.78], [-22.0, 8.8, -0.85]], r0: 0.5, r1: 0.08 },
+      { pts: [[0.15, 2.8, -0.35], [0.6, 4.2, -0.45], [2.8, 5.2, -0.55], [8.5, 6.4, -0.68], [15.5, 7.5, -0.78], [22.0, 8.8, -0.85]], r0: 0.5, r1: 0.08 },
+      { pts: [[-4.5, 9.5, -0.68], [-6.8, 11.2, -0.75], [-13.0, 13.0, -0.82], [-19.5, 14.8, -0.88], [-25.0, 16.5, -0.94]], r0: 0.42, r1: 0.07 },
+      { pts: [[4.5, 9.5, -0.68], [6.8, 11.2, -0.75], [13.0, 13.0, -0.82], [19.5, 14.8, -0.88], [25.0, 16.5, -0.94]], r0: 0.42, r1: 0.07 },
+      { pts: [[-8.5, 13.0, -0.8], [-11.5, 15.2, -0.85], [-17.0, 17.5, -0.9], [-23.5, 20.0, -0.96]], r0: 0.36, r1: 0.06 },
+      { pts: [[8.5, 13.0, -0.8], [11.5, 15.2, -0.85], [17.0, 17.5, -0.9], [23.5, 20.0, -0.96]], r0: 0.36, r1: 0.06 },
+      { pts: [[-0.05, 18.0, -0.82], [-0.8, 20.5, -0.85], [-5.0, 23.2, -0.9], [-12.5, 25.5, -0.94], [-20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
+      { pts: [[0.05, 18.0, -0.82], [0.8, 20.5, -0.85], [5.0, 23.2, -0.9], [12.5, 25.5, -0.94], [20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
+      { pts: [[-0.1, 23.5, -0.86], [-0.8, 26.0, -0.9], [-4.8, 29.0, -0.93], [-11.0, 32.8, -0.96]], r0: 0.25, r1: 0.04 },
+      { pts: [[0.1, 23.5, -0.86], [0.8, 26.0, -0.9], [4.8, 29.0, -0.93], [11.0, 32.8, -0.96]], r0: 0.25, r1: 0.04 },
+      { pts: [[0, 29.0, -0.9], [-0.6, 32.5, -0.92], [-3.2, 36.5, -0.95], [-6.8, 41.0, -0.97]], r0: 0.23, r1: 0.04 },
+      { pts: [[0, 29.0, -0.9], [0.6, 32.5, -0.92], [3.2, 36.5, -0.95], [6.8, 41.0, -0.97]], r0: 0.23, r1: 0.04 },
+    ];
+    boughSpecs.forEach((spec) => {
+      const curve = new THREE.CatmullRomCurve3(spec.pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      livingTreeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, spec.r0, spec.r1, 22, 10, 0.05), barkMat));
+    });
+
+    // Multi-tier foliage canopy
+    const canopyGroup = new THREE.Group();
+    canopyGroupRef.current = canopyGroup;
+
+    const foliageDomes: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
+      { x: -20, y: 7.5, z: -0.95, r: 4.5, mat: oliveFoliageMat }, { x: 20, y: 7.5, z: -0.95, r: 4.5, mat: oliveFoliageMat },
+      { x: -13, y: 6.5, z: -0.9, r: 5.0, mat: deepFoliageMat }, { x: 13, y: 6.5, z: -0.9, r: 5.0, mat: deepFoliageMat },
+      { x: -6, y: 6.0, z: -0.85, r: 5.2, mat: sunlitFoliageMat }, { x: 6, y: 6.0, z: -0.85, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 5.8, z: -0.85, r: 5.4, mat: deepFoliageMat },
+
+      { x: -23.5, y: 11.5, z: -1.15, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 11.5, z: -1.15, r: 4.8, mat: oliveFoliageMat },
+      { x: -16, y: 11.0, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 11.0, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
+      { x: -8, y: 10.6, z: -0.95, r: 5.5, mat: deepFoliageMat }, { x: 8, y: 10.6, z: -0.95, r: 5.5, mat: deepFoliageMat },
+      { x: 0, y: 10.4, z: -0.95, r: 5.8, mat: sunlitFoliageMat },
+
+      { x: -25, y: 15.5, z: -1.15, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 15.5, z: -1.15, r: 5.0, mat: oliveFoliageMat },
+      { x: -17, y: 15.0, z: -1.05, r: 5.5, mat: sunlitFoliageMat }, { x: 17, y: 15.0, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
+      { x: -8.5, y: 14.8, z: -0.98, r: 5.6, mat: deepFoliageMat }, { x: 8.5, y: 14.8, z: -0.98, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 14.6, z: -1.0, r: 6.0, mat: deepFoliageMat },
+
+      { x: -24, y: 20.5, z: -1.1, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 20.5, z: -1.1, r: 4.8, mat: oliveFoliageMat },
+      { x: -15.5, y: 20.0, z: -1.0, r: 5.4, mat: sunlitFoliageMat }, { x: 15.5, y: 20.0, z: -1.0, r: 5.4, mat: sunlitFoliageMat },
+      { x: -7, y: 19.4, z: -0.92, r: 5.6, mat: deepFoliageMat }, { x: 7, y: 19.4, z: -0.92, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 19.2, z: -0.95, r: 5.8, mat: sunlitFoliageMat },
+
+      { x: -20, y: 25.0, z: -1.05, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.0, z: -1.05, r: 4.6, mat: oliveFoliageMat },
+      { x: -12, y: 24.5, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 12, y: 24.5, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
+      { x: -5, y: 24.0, z: -0.9, r: 5.4, mat: deepFoliageMat }, { x: 5, y: 24.0, z: -0.9, r: 5.4, mat: deepFoliageMat },
+      { x: 0, y: 24.0, z: -0.92, r: 5.6, mat: deepFoliageMat },
+
+      { x: -16, y: 30.5, z: -0.98, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 30.5, z: -0.98, r: 4.8, mat: oliveFoliageMat },
+      { x: -8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat }, { x: 8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 32.0, z: -0.88, r: 5.4, mat: sunlitFoliageMat },
+
+      { x: -12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat }, { x: 12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat },
+      { x: -5.5, y: 37.0, z: -0.95, r: 5.4, mat: sunlitFoliageMat }, { x: 5.5, y: 37.0, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
+      { x: 0, y: 38.0, z: -0.92, r: 5.8, mat: deepFoliageMat },
+
+      { x: -8.5, y: 41.5, z: -1.02, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.02, r: 4.8, mat: oliveFoliageMat },
+      { x: -4.0, y: 42.8, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 4.0, y: 42.8, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 43.8, z: -0.9, r: 5.6, mat: sunlitFoliageMat },
+    ];
+
+    foliageDomes.forEach((d, idx) => {
+      const geo = new THREE.SphereGeometry(d.r, 24, 18);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const vx = p.getX(i);
+        const vy = p.getY(i);
+        const vz = p.getZ(i);
+        const wave =
+          1.0 +
+          Math.sin(vx * 0.85 + idx * 1.3) * Math.cos(vy * 0.85 + vz * 0.75) * 0.12 +
+          Math.sin(vx * 2.2 + vy * 1.8) * Math.sin(vz * 2.2 + idx) * 0.06;
+        p.setXYZ(i, vx * wave, vy * wave * 0.92, vz * wave);
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, d.mat);
+      m.position.set(d.x, d.y, d.z - 0.9);
+      m.scale.set(1.0, 0.88, 0.44);
+      canopyGroup.add(m);
+    });
+
+    // Golden acorns
+    const acornCoords = [
+      [-7.5, 4.5], [7.5, 4.5], [-13.5, 5.8], [13.5, 5.8], [-9.5, 8.2], [9.5, 8.2],
+      [-15.5, 9.8], [15.5, 9.8], [-6.5, 11.8], [6.5, 11.8], [-11.5, 17.5], [11.5, 17.5],
+      [-8.0, 21.0], [8.0, 21.0], [-7.0, 31.0], [7.0, 31.0], [-3.5, 36.5], [3.5, 36.5], [0, 39.5],
+    ];
+    acornCoords.forEach(([ax, ay]) => {
+      const g = new THREE.Group();
+      const bodyGeo = new THREE.SphereGeometry(0.24, 12, 10);
+      bodyGeo.scale(1.0, 1.4, 1.0);
+      g.add(new THREE.Mesh(bodyGeo, goldenAcornMat));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.16, 0.15, 12), acornCapMat);
+      cap.position.y = 0.22;
+      g.add(cap);
+      g.position.set(ax, ay, -0.32);
+      canopyGroup.add(g);
+    });
+
+    livingTreeGroup.add(canopyGroup);
+    scene.add(treeGroup);
+
+    // Floating sparks
+    const sparkCount = 400;
+    const sparkGeo = new THREE.BufferGeometry();
+    const sparkPos = new Float32Array(sparkCount * 3);
+    const sparkCol = new Float32Array(sparkCount * 3);
+    for (let i = 0; i < sparkCount; i++) {
+      const r = 2 + Math.random() * 20;
+      const theta = Math.random() * Math.PI * 2;
+      sparkPos[i * 3] = Math.cos(theta) * r;
+      sparkPos[i * 3 + 1] = Math.random() * 44;
+      sparkPos[i * 3 + 2] = Math.sin(theta) * (r * 0.4);
+      if (i % 3 === 0) {
+        sparkCol[i * 3] = 0.98; sparkCol[i * 3 + 1] = 0.82; sparkCol[i * 3 + 2] = 0.45;
+      } else if (i % 3 === 1) {
+        sparkCol[i * 3] = 0.2; sparkCol[i * 3 + 1] = 0.85; sparkCol[i * 3 + 2] = 0.58;
+      } else {
+        sparkCol[i * 3] = 0.42; sparkCol[i * 3 + 1] = 0.78; sparkCol[i * 3 + 2] = 0.96;
+      }
+    }
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
+    const sparksSystem = new THREE.Points(
+      sparkGeo,
+      new THREE.PointsMaterial({
+        size: 0.28,
+        map: pbr.bokehTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    scene.add(sparksSystem);
+
+    // Soul network group (holds cards + filaments)
+    const soulNetworkGroup = new THREE.Group();
+    canopyGroup.add(soulNetworkGroup);
+    soulNetworkGroupRef.current = soulNetworkGroup;
+
+    // Raycasting
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    let hoveredFruit: FruitEntry | null = null;
+
+    const getHitFruit = (ev: PointerEvent): FruitEntry | null => {
+      const rect = container.getBoundingClientRect();
+      mouse.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const meshes = fruitsRef.current.map((f) => f.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0) {
+        const idx = hits[0].object.userData?.fruitIndex;
+        if (idx !== undefined) return fruitsRef.current[idx] || null;
+      }
+      return null;
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const hit = getHitFruit(ev);
+      container.style.cursor = hit ? 'pointer' : 'grab';
+      if (hit !== hoveredFruit) {
+        if (hoveredFruit) {
+          hoveredFruit.isHovered = false;
+          hoveredFruit.mesh.position.z = hoveredFruit.baseZ;
+          hoveredFruit.mesh.scale.set(1, 1, 1);
+        }
+        hoveredFruit = hit;
+        if (hoveredFruit) {
+          hoveredFruit.isHovered = true;
+          hoveredFruit.mesh.position.z = hoveredFruit.baseZ + 0.35;
+          hoveredFruit.mesh.scale.set(1.09, 1.09, 1.09);
+        }
+      }
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      const hit = getHitFruit(ev);
+      if (hit) {
+        flyToFruit(hit.fruitIndex);
+      }
+    };
+
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerdown', onPointerDown);
+
+    const onResize = () => {
+      if (!container.clientWidth) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight || 620;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize', onResize);
+
+    // Animation loop
+    let animId = 0;
+    const animate = () => {
+      animId = requestAnimationFrame(animate);
+
+      if (flyAnimRef.current) {
+        const fa = flyAnimRef.current;
+        const t = Math.min(1, (performance.now() - fa.startTime) / fa.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(fa.startCam, fa.endCam, ease);
+        controls.target.lerpVectors(fa.startTarget, fa.endTarget, ease);
+        if (t >= 1) flyAnimRef.current = null;
+      }
+
+      controls.update();
+
+      const time = Date.now() * 0.0014;
+      goldenCanopyLight.intensity = 0.75 + Math.sin(time * 1.3) * 0.08;
+      heartCoreLight.intensity = 0.7 + Math.sin(time * 1.6) * 0.12;
+
+      livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.015;
+      livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.01;
+      livingTreeGroup.rotation.y = Math.sin(time * 0.42) * 0.012;
+
+      canopyGroup.rotation.z = Math.sin(time * 0.95 + 0.4) * 0.008;
+      canopyGroup.position.y = Math.sin(time * 1.25) * 0.03;
+
+      sparksSystem.rotation.y = time * 0.04;
+
+      if (soulWebLinesRef.current) {
+        const mat = soulWebLinesRef.current.material as THREE.LineBasicMaterial;
+        mat.opacity = 0.25 + Math.sin(time * 2.2) * 0.1;
+      }
+
+      fruitsRef.current.forEach((f) => {
+        if (!f.isHovered) {
+          const ph = f.baseX * 0.28 + f.baseY * 0.18;
+          f.mesh.position.y = f.baseY + Math.sin(time * 1.35 + ph) * 0.035;
+        }
+      });
+
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(animId);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+      controls.dispose();
+      renderer.dispose();
+    };
+  }, [flyToFruit]);
+
+  // Rebuild fruit cards whenever family members or guardian change
+  useEffect(() => {
+    const group = soulNetworkGroupRef.current;
+    if (!group) return;
+
+    // Clean previous
+    fruitsRef.current.forEach((f) => {
+      group.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      const mat = f.mesh.material as THREE.MeshBasicMaterial;
+      mat.map?.dispose();
+      mat.dispose();
+    });
+    fruitsRef.current = [];
+
+    if (soulWebLinesRef.current) {
+      group.remove(soulWebLinesRef.current);
+      soulWebLinesRef.current.geometry.dispose();
+      (soulWebLinesRef.current.material as THREE.Material).dispose();
+      soulWebLinesRef.current = null;
+    }
+
+    const positions = computeGenealogicalCardPositions(activeFamily, guardianKeyId, 1.0);
+    const twigPoints: number[] = [];
+    const twigColors: number[] = [];
+    const colWood = new THREE.Color(0xb48148);
+    const colGold = new THREE.Color(0xd4af37);
+
+    const addTwig = (v0: THREE.Vector3, v1: THREE.Vector3) => {
+      twigPoints.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z);
+      twigColors.push(colWood.r, colWood.g, colWood.b, colGold.r, colGold.g, colGold.b);
+    };
+
+    for (let idx = 0; idx < activeFamily.length; idx++) {
+      const member = activeFamily[idx];
+      const pos = positions[idx];
+      if (!pos) continue;
+
+      const isGuardian = guardianKeyId === member.id || Boolean(member.isGuardian);
+      const { mesh } = createGenealogicalCardMesh(member, idx, isGuardian, pos);
+      group.add(mesh);
+
+      fruitsRef.current.push({
+        mesh,
+        member,
+        fruitIndex: idx,
+        baseX: pos.x,
+        baseY: pos.y,
+        baseZ: pos.z,
+        isHovered: false,
+        isGuardian,
+      });
+
+      const currentTier = pos.item?.tierInfo?.tier ?? 3;
+      const cardHalfH = 1.12;
+      if (currentTier === 0 || activeFamily.length === 1) {
+        addTwig(new THREE.Vector3(pos.x * 0.4, 3.2, pos.z - 0.25), new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15));
+      } else {
+        const lowerTier = positions.filter((lp) => lp && lp.item?.tierInfo?.tier === currentTier - 1);
+        if (lowerTier.length > 0) {
+          let nearest = lowerTier[0];
+          let minDist = Infinity;
+          lowerTier.forEach((lp) => {
+            const d = Math.hypot(lp.x - pos.x, lp.y - pos.y);
+            if (d < minDist) {
+              minDist = d;
+              nearest = lp;
+            }
+          });
+          addTwig(
+            new THREE.Vector3(nearest.x, nearest.y + cardHalfH, nearest.z - 0.15),
+            new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15)
+          );
+        } else {
+          addTwig(new THREE.Vector3(pos.x * 0.4, 3.2, pos.z - 0.25), new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15));
+        }
+      }
+    }
+
+    if (twigPoints.length > 0) {
+      const twigGeo = new THREE.BufferGeometry();
+      twigGeo.setAttribute('position', new THREE.Float32BufferAttribute(twigPoints, 3));
+      twigGeo.setAttribute('color', new THREE.Float32BufferAttribute(twigColors, 3));
+      const twigMat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      });
+      const lines = new THREE.LineSegments(twigGeo, twigMat);
+      group.add(lines);
+      soulWebLinesRef.current = lines;
+    }
+
+    if (initialFocusMemberId) {
+      const targetIdx = activeFamily.findIndex((m) => m.id === initialFocusMemberId);
+      if (targetIdx !== -1) {
+        setTimeout(() => flyToFruit(targetIdx), 250);
+      }
+    }
+  }, [activeFamily, guardianKeyId, initialFocusMemberId, flyToFruit]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Escape') {
+        resetCameraView();
+      } else if (e.key === 'ArrowRight' && activeFruitIndexRef.current !== null) {
+        e.preventDefault();
+        navigateAdjacent(1);
+      } else if (e.key === 'ArrowLeft' && activeFruitIndexRef.current !== null) {
+        e.preventDefault();
+        navigateAdjacent(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [resetCameraView, navigateAdjacent]);
+
+  // Auto-hide scroll hint after 5.5s
+  useEffect(() => {
+    if (!showScrollHint) return;
+    const t = setTimeout(() => setShowScrollHint(false), 5500);
+    return () => clearTimeout(t);
+  }, [showScrollHint]);
+
+  const activeMember = activeFruitIndex !== null ? activeFamily[activeFruitIndex] || null : null;
+
+  // Fio da Vida derived state
+  const effectiveFocusIdx =
+    !fioShowAllMode && orderedLineage.length > 0
+      ? activeFruitIndex !== null
+        ? activeFruitIndex
+        : orderedLineage[0].index
+      : null;
+
+  const focusedPos =
+    effectiveFocusIdx !== null
+      ? orderedLineage.findIndex((item) => item.index === effectiveFocusIdx)
+      : -1;
+
+  const selectedLineageItem = focusedPos !== -1 ? orderedLineage[focusedPos] : null;
+  const allBefore = focusedPos !== -1 ? orderedLineage.slice(0, focusedPos) : [];
+  const allAfter = focusedPos !== -1 ? orderedLineage.slice(focusedPos + 1) : [];
+
+  return (
+    <div className="space-y-6">
+      {/* 3D CANVAS SHELL */}
+      <div className="relative w-full h-[560px] sm:h-[680px] rounded-3xl overflow-hidden bg-[#05060a] border border-primary/25 shadow-2xl">
+        {/* Top-Left Title */}
+        <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none max-w-[230px] sm:max-w-md">
+          <div className="flex items-center gap-2 mb-1">
+            <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider">
+              Minha Herança Digital
+            </Badge>
+            <span className="text-xs text-amber-300 font-medium">
+              {activeFamily.length} membro{activeFamily.length === 1 ? '' : 's'} na árvore
+            </span>
+          </div>
+          <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight">Árvore Genealógica 3D</h2>
+          <p className="hidden sm:block text-xs text-slate-300/80 mt-1 leading-relaxed">
+            Visão frontal da linhagem familiar em 6 gerações. Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
+          </p>
+        </div>
+
+        {/* Top-Right Controls */}
+        <div className="absolute bottom-3 left-3 right-3 sm:bottom-auto sm:top-6 sm:right-6 sm:left-auto z-20 flex flex-wrap items-center justify-end gap-2">
+          {/* Search Input */}
+          <div className="relative">
+            <div className="flex items-center bg-[#121622]/90 border border-white/15 focus-within:border-amber-400/60 rounded-xl px-3 py-1.5 backdrop-blur-md">
+              <Search className="w-3.5 h-3.5 text-amber-400 mr-2 shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onFocus={() => setShowSearchDropdown(true)}
+                onBlur={() => setTimeout(() => setShowSearchDropdown(false), 180)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowSearchDropdown(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchMatches.length > 0) {
+                    flyToFruit(searchMatches[0].index);
+                    setShowSearchDropdown(false);
+                  }
+                }}
+                placeholder="Buscar familiar..."
+                className="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none w-28 sm:w-40"
+              />
+            </div>
+            {showSearchDropdown && searchQuery.trim() && (
+              <div className="absolute left-0 right-0 mt-1.5 bg-[#0e121d]/95 border border-amber-400/40 rounded-xl shadow-2xl backdrop-blur-xl max-h-56 overflow-y-auto z-30 divide-y divide-white/5">
+                {searchMatches.length === 0 ? (
+                  <div className="px-3 py-2.5 text-xs text-slate-400">Nenhum membro encontrado.</div>
+                ) : (
+                  searchMatches.map((m) => (
+                    <button
+                      key={m.member.id}
+                      type="button"
+                      onMouseDown={() => {
+                        flyToFruit(m.index);
+                        setShowSearchDropdown(false);
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-amber-500/15 transition-colors flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">{m.member.name}</div>
+                        <div className="text-[10px] text-amber-300/80 truncate">{m.member.relationship}</div>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-amber-200 shrink-0">
+                        Ir
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSimMode((v) => !v);
+              setActiveFruitIndex(null);
+              activeFruitIndexRef.current = null;
+              setTimeout(() => resetCameraView(), 120);
+            }}
+            className="h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border-amber-400/40 text-amber-200 text-xs font-bold"
+          >
+            <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+            {simMode ? 'Voltar à Minha Família' : 'Simular 50 Membros'}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={onAddMember}
+            className="h-8 rounded-xl button-glow text-xs font-bold"
+          >
+            <PlusCircle className="w-3.5 h-3.5 mr-1.5" />
+            + Familiar
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={resetCameraView}
+            className="h-8 rounded-xl bg-[#121622]/85 hover:bg-[#1c2233] border-white/15 text-slate-200 text-xs"
+          >
+            <Eye className="w-3.5 h-3.5 mr-1" />
+            <span className="hidden sm:inline">Centralizar</span>
+          </Button>
+        </div>
+
+        {/* Reset View Pill when zoomed in */}
+        {activeFruitIndex !== null && (
+          <button
+            type="button"
+            onClick={resetCameraView}
+            className="absolute top-4 sm:top-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#090e1a]/95 hover:bg-[#152038] border border-amber-400/60 shadow-lg text-amber-200 text-xs font-bold transition-all"
+          >
+            <Scan className="w-3.5 h-3.5 text-amber-300" />
+            <span>Ver Árvore Completa (ESC)</span>
+          </button>
+        )}
+
+        {/* Navigation Dock */}
+        <div className="absolute right-3 top-20 sm:top-1/2 sm:-translate-y-1/2 z-20 flex flex-col gap-1.5 bg-[#0d111a]/85 border border-white/15 backdrop-blur-md p-1.5 rounded-2xl shadow-xl">
+          <button
+            type="button"
+            onClick={() => zoomCamera(true)}
+            title="Aproximar"
+            className="w-8 h-8 rounded-xl hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomCamera(false)}
+            title="Afastar"
+            className="w-8 h-8 rounded-xl hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (controlsRef.current) {
+                const next = !controlsRef.current.autoRotate;
+                controlsRef.current.autoRotate = next;
+                setAutoRotateOn(next);
+              }
+            }}
+            title="Giro Suave"
+            className={`w-8 h-8 rounded-xl hover:bg-white/10 flex items-center justify-center ${
+              autoRotateOn ? 'text-emerald-400 bg-emerald-500/15' : 'text-amber-400'
+            }`}
+          >
+            <Orbit className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={resetCameraView}
+            title="Restaurar Visão"
+            className="w-8 h-8 rounded-xl hover:bg-white/10 text-amber-300 flex items-center justify-center"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Floating Inspector Card */}
+        {activeMember && activeFruitIndex !== null && (
+          <div className="absolute bottom-3 sm:bottom-6 left-3 sm:left-6 right-3 sm:right-auto max-w-sm z-30 p-4 sm:p-5 rounded-2xl bg-[#0e111a]/95 border border-amber-500/40 backdrop-blur-2xl shadow-2xl">
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {activeMember.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={activeMember.avatarUrl}
+                    alt={activeMember.name}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-amber-400 shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-amber-500/20 border-2 border-amber-400 text-amber-200 font-bold flex items-center justify-center shrink-0">
+                    {activeMember.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400 block truncate">
+                    {activeMember.relationship}
+                  </span>
+                  <h4 className="text-base sm:text-lg text-white font-bold leading-tight truncate">
+                    {activeMember.name}
+                  </h4>
+                  <span className="text-xs text-slate-400">
+                    {activeMember.age ? `${activeMember.age} anos` : activeMember.isDigitalRelative ? 'Avatar Digital' : 'Família'}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFruitIndex(null);
+                  activeFruitIndexRef.current = null;
+                }}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {activeMember.poeticSummary && (
+              <p className="text-xs text-slate-300 italic line-clamp-3 mb-3.5 leading-relaxed">
+                {activeMember.poeticSummary}
+              </p>
+            )}
+
+            <div className="flex items-center gap-2">
+              {!activeMember.isSimulated && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onOpenTimeline(activeMember)}
+                  className="flex-1 button-glow text-xs font-bold"
+                >
+                  <BookOpen className="w-3.5 h-3.5 mr-1.5" />
+                  Linha do Tempo
+                </Button>
+              )}
+              {activeMember.isDigitalRelative && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenChat(activeMember)}
+                  className="bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300 text-xs"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 mr-1" />
+                  Conversar
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-white/10 pt-2.5 mt-3 text-[11px] text-amber-300">
+              <button
+                type="button"
+                onClick={() => navigateAdjacent(-1)}
+                className="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-amber-300"
+              >
+                ‹ Anterior
+              </button>
+              <span className="text-slate-400 text-[10px] font-mono">
+                {activeFruitIndex + 1} de {activeFamily.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigateAdjacent(1)}
+                className="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-amber-300"
+              >
+                Próximo ›
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Scroll Hint to Fio da Vida */}
+        {showScrollHint && (
+          <button
+            type="button"
+            onClick={() => fioPanelRef.current?.scrollIntoView({ behavior: 'smooth' })}
+            className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-[#090e1a]/92 hover:bg-[#0f172a] backdrop-blur-xl border border-amber-400/50 shadow-xl text-amber-200 max-w-[92vw]"
+          >
+            <div className="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-300/60 flex items-center justify-center text-amber-300 shrink-0">
+              <ArrowDown className="w-4 h-4 animate-bounce" />
+            </div>
+            <div className="text-left">
+              <span className="text-xs font-bold text-white block">Role abaixo para ver O Fio da Vida</span>
+              <span className="text-[10px] text-amber-300/80">Quem veio antes • Quem veio depois</span>
+            </div>
+          </button>
+        )}
+
+        {/* Legend */}
+        <div className="absolute bottom-6 right-6 z-20 hidden md:flex items-center gap-4 bg-[#090b12]/80 backdrop-blur-md px-4 py-2 rounded-xl border border-white/10 text-[11px] text-slate-300">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+            <span>Gerações & Membros</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+            <span>Guardião da Chave</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+            <span>Ancestrais & Pilares</span>
+          </div>
+        </div>
+
+        {/* Three.js WebGL Mount */}
+        <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing block" />
+      </div>
+
+      {/* =====================================================================
+          O FIO DA VIDA — LINHA DE GERAÇÕES (QUEM VEIO ANTES & DEPOIS)
+         ===================================================================== */}
+      <div
+        ref={fioPanelRef}
+        key={fioSurgeKey}
+        className="relative rounded-3xl bg-[#070a12] border border-sky-400/30 shadow-xl p-5 sm:p-7 overflow-hidden text-white"
+      >
+        <div className="pointer-events-none absolute -top-24 left-1/4 w-96 h-48 bg-sky-500/10 blur-3xl rounded-full" />
+        <div className="pointer-events-none absolute -bottom-24 right-1/4 w-96 h-48 bg-amber-500/10 blur-3xl rounded-full" />
+
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-5 pb-4 border-b border-white/10">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-gradient-to-r from-sky-500/30 via-white/20 to-amber-500/30 border border-sky-300/50 text-white">
+                O Fio da Vida
+              </span>
+              <span className="text-xs text-sky-300 font-semibold">
+                {selectedLineageItem
+                  ? `Visualizando quem veio ANTES e DEPOIS de ${selectedLineageItem.member.name}`
+                  : 'Visão Completa de Gerações — Clique em qualquer pessoa para focar na Árvore 3D'}
+              </span>
+            </div>
+            <h3 className="text-lg sm:text-2xl font-bold text-white mt-1.5">
+              Linha de Gerações — <span className="text-sky-300">Quem Veio Antes</span> •{' '}
+              <span className="text-white">Elo Selecionado</span> •{' '}
+              <span className="text-amber-300">Quem Veio Depois</span>
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setFioSurgeKey((k) => k + 1)}
+              className="rounded-xl bg-sky-500/15 hover:bg-sky-500/30 border-sky-400/40 text-sky-100 text-xs"
+            >
+              <Zap className="w-3.5 h-3.5 mr-1.5 text-sky-300" />
+              Pulsar Energia
+            </Button>
+            {selectedLineageItem && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setFioShowAllMode(true)}
+                className="rounded-xl bg-white/5 hover:bg-white/10 border-white/15 text-slate-200 text-xs"
+              >
+                <Layers className="w-3.5 h-3.5 mr-1.5 text-amber-300" />
+                Ver Todas as Gerações
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={onAddMember}
+              className="rounded-xl button-glow text-xs font-bold"
+            >
+              <PlusCircle className="w-3.5 h-3.5 mr-1.5" />
+              + Adicionar Elo
+            </Button>
+          </div>
+        </div>
+
+        {/* Focus Banner */}
+        {selectedLineageItem && (
+          <div className="relative z-10 mb-4 p-3.5 rounded-2xl bg-gradient-to-r from-sky-950/75 via-[#0e1526]/95 to-amber-950/75 border border-sky-400/40 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-slate-200">
+              <div className="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_12px_#38bdf8] animate-pulse" />
+              <span>
+                Linhagem em foco: <strong className="text-white">{selectedLineageItem.member.name}</strong>{' '}
+                <span className="text-sky-300">({selectedLineageItem.genInfo.shortBadge})</span>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+              <span className="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200">
+                ⏪ {allBefore.length} {allBefore.length === 1 ? 'veio antes' : 'vieram antes'}
+              </span>
+              <span className="text-sky-300">→</span>
+              <span className="px-3 py-1 rounded-lg bg-white/15 border border-white/50 text-white font-bold">
+                {selectedLineageItem.eloOrder}º Elo: {selectedLineageItem.member.name}
+              </span>
+              <span className="text-amber-300">→</span>
+              <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                ⏩ {allAfter.length} {allAfter.length === 1 ? 'veio depois' : 'vieram depois'}
+              </span>
+              <button
+                type="button"
+                onClick={() => containerRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className="ml-1 px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-bold inline-flex items-center gap-1"
+              >
+                <TreePine className="w-3.5 h-3.5" />
+                Ver na Árvore 3D ↑
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Horizontal Sequencer Track */}
+        <div className="relative z-10">
+          <button
+            type="button"
+            onClick={() => fioViewportRef.current?.scrollBy({ left: -340, behavior: 'smooth' })}
+            className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[#0a0f1d]/90 hover:bg-[#152038] border border-sky-400/50 text-sky-200 items-center justify-center"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div ref={fioViewportRef} className="overflow-x-auto no-scrollbar px-2 sm:px-10 scroll-smooth">
+            <div className="inline-flex items-center py-4">
+              {/* Origin Node */}
+              <button
+                type="button"
+                onClick={() => {
+                  setFioShowAllMode(true);
+                  setFioSurgeKey((k) => k + 1);
+                }}
+                className="fio-da-vida-node-active shrink-0 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#091022] hover:bg-[#0e1830] border-2 border-sky-300/80 text-left transition-transform hover:scale-[1.03]"
+              >
+                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-sky-400 via-white to-amber-400 p-[2px] shrink-0">
+                  <div className="w-full h-full rounded-full bg-[#060913] flex items-center justify-center">
+                    <TreePine className="w-5 h-5 text-amber-300" />
+                  </div>
+                </div>
+                <div>
+                  <span className="px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-300/40">
+                    Origem • Árvore da Vida
+                  </span>
+                  <div className="text-sm font-bold text-white mt-1">Início do Fio da Vida</div>
+                  <div className="text-[10px] text-amber-300">Minha Herança Digital</div>
+                </div>
+              </button>
+
+              {selectedLineageItem ? (
+                <>
+                  {/* Before */}
+                  {allBefore.length === 0 ? (
+                    <>
+                      <div className="fio-conduit-bridge">
+                        <div className="fio-conduit-core">
+                          <div className="fio-conduit-spark" />
+                        </div>
+                      </div>
+                      <div className="shrink-0 px-4 py-3 rounded-2xl bg-[#091224] border border-sky-400/45 text-left">
+                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-sky-300">
+                          ⏪ Quem Veio Antes (0)
+                        </div>
+                        <div className="text-xs font-bold text-white mt-0.5">Raiz Primordial da Família</div>
+                        <div className="text-[10px] text-sky-200/75">1º Elo conectado à Árvore</div>
+                      </div>
+                    </>
+                  ) : (
+                    allBefore.slice(-6).map((item, i) => (
+                      <div key={item.member.id} className="inline-flex items-center">
+                        <div className="fio-conduit-bridge">
+                          <div className="fio-conduit-core">
+                            <div className="fio-conduit-spark" style={{ animationDelay: `${i * 0.2}s` }} />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => flyToFruit(item.index)}
+                          className="shrink-0 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#091224] hover:bg-[#101e38] border border-sky-400/75 text-left transition-transform hover:scale-[1.03]"
+                        >
+                          <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-sky-300/75 bg-sky-500/20 flex items-center justify-center shrink-0 text-xs font-bold">
+                            {item.member.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={item.member.avatarUrl} alt={item.member.name} className="w-full h-full object-cover" />
+                            ) : (
+                              item.member.name.slice(0, 2).toUpperCase()
+                            )}
+                          </div>
+                          <div className="max-w-[165px]">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-sky-400 text-slate-950">
+                                #{item.eloOrder}
+                              </span>
+                              <span className="text-[9px] font-extrabold uppercase text-sky-300">⏪ Veio Antes</span>
+                            </div>
+                            <div className="text-xs font-bold text-white truncate mt-0.5">{item.member.name}</div>
+                            <div className="text-[10px] text-slate-300 truncate">{item.member.relationship}</div>
+                          </div>
+                        </button>
+                      </div>
+                    ))
+                  )}
+
+                  {/* Selected */}
+                  <div className="fio-conduit-bridge">
+                    <div className="fio-conduit-core">
+                      <div className="fio-conduit-spark" />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => flyToFruit(selectedLineageItem.index)}
+                    className="fio-da-vida-node-active shrink-0 flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-[#0e1c36] via-[#15223d] to-[#261c0d] border-2 border-white text-left"
+                  >
+                    <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-amber-300 bg-amber-500/20 flex items-center justify-center shrink-0 text-sm font-bold">
+                      {selectedLineageItem.member.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={selectedLineageItem.member.avatarUrl}
+                          alt={selectedLineageItem.member.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        selectedLineageItem.member.name.slice(0, 2).toUpperCase()
+                      )}
+                    </div>
+                    <div className="max-w-[195px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md text-[9px] font-extrabold bg-gradient-to-r from-sky-300 via-white to-amber-300 text-slate-950">
+                          {selectedLineageItem.eloOrder}º Elo
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase text-amber-200">Em Destaque</span>
+                      </div>
+                      <div className="text-sm font-bold text-white truncate mt-0.5">
+                        {selectedLineageItem.member.name}
+                      </div>
+                      <div className="text-[11px] text-sky-200 truncate">
+                        {selectedLineageItem.member.relationship}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* After */}
+                  {allAfter.length === 0 ? (
+                    <>
+                      <div className="fio-conduit-bridge">
+                        <div className="fio-conduit-core">
+                          <div className="fio-conduit-spark" />
+                        </div>
+                      </div>
+                      <div className="shrink-0 px-4 py-3 rounded-2xl bg-[#16120a] border border-amber-400/45 text-left">
+                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-amber-300">
+                          ⏩ Quem Veio Depois (0)
+                        </div>
+                        <div className="text-xs font-bold text-white mt-0.5">Elo Mais Recente da Linha</div>
+                        <div className="text-[10px] text-amber-200/75">Adicione o próximo elo ao lado →</div>
+                      </div>
+                    </>
+                  ) : (
+                    allAfter.slice(0, 6).map((item, i) => (
+                      <div key={item.member.id} className="inline-flex items-center">
+                        <div className="fio-conduit-bridge">
+                          <div className="fio-conduit-core">
+                            <div className="fio-conduit-spark" style={{ animationDelay: `${i * 0.2}s` }} />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => flyToFruit(item.index)}
+                          className="shrink-0 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#171209] hover:bg-[#241b0d] border border-amber-400/75 text-left transition-transform hover:scale-[1.03]"
+                        >
+                          <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-amber-300/75 bg-amber-500/20 flex items-center justify-center shrink-0 text-xs font-bold">
+                            {item.member.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={item.member.avatarUrl} alt={item.member.name} className="w-full h-full object-cover" />
+                            ) : (
+                              item.member.name.slice(0, 2).toUpperCase()
+                            )}
+                          </div>
+                          <div className="max-w-[165px]">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-400 text-slate-950">
+                                #{item.eloOrder}
+                              </span>
+                              <span className="text-[9px] font-extrabold uppercase text-amber-300">⏩ Veio Depois</span>
+                            </div>
+                            <div className="text-xs font-bold text-white truncate mt-0.5">{item.member.name}</div>
+                            <div className="text-[10px] text-slate-300 truncate">{item.member.relationship}</div>
+                          </div>
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </>
+              ) : (
+                // Overview mode: show up to 16 generations
+                orderedLineage.slice(0, 16).map((item, i) => (
+                  <div key={item.member.id} className="inline-flex items-center">
+                    <div className="fio-conduit-bridge">
+                      <div className="fio-conduit-core">
+                        <div className="fio-conduit-spark" style={{ animationDelay: `${i * 0.18}s` }} />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => flyToFruit(item.index)}
+                      className={`shrink-0 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#0b101d] hover:bg-[#121a2e] border text-left transition-transform hover:scale-[1.03] ${
+                        item.isGuardian
+                          ? 'border-emerald-400/80'
+                          : item.genInfo.tier === 1
+                            ? 'border-sky-400/75'
+                            : 'border-amber-400/75'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-white/40 bg-white/10 flex items-center justify-center shrink-0 text-xs font-bold">
+                        {item.member.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={item.member.avatarUrl} alt={item.member.name} className="w-full h-full object-cover" />
+                        ) : (
+                          item.member.name.slice(0, 2).toUpperCase()
+                        )}
+                      </div>
+                      <div className="max-w-[165px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-gradient-to-r from-sky-400 via-white to-amber-300 text-slate-950">
+                            #{item.eloOrder}
+                          </span>
+                          <span className="text-[9px] font-bold uppercase text-sky-300 truncate">
+                            {item.genInfo.shortBadge}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-white truncate mt-0.5">{item.member.name}</div>
+                        <div className="text-[10px] text-amber-300/90 truncate">{item.member.relationship}</div>
+                      </div>
+                    </button>
+                  </div>
+                ))
+              )}
+
+              {/* End Add Node */}
+              <div className="fio-conduit-bridge">
+                <div className="fio-conduit-core">
+                  <div className="fio-conduit-spark" />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onAddMember}
+                className="shrink-0 flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[#0d1422] hover:bg-[#141f35] border border-dashed border-amber-400/75 text-amber-200 text-xs font-bold transition-transform hover:scale-[1.03]"
+              >
+                <span className="w-9 h-9 rounded-full bg-amber-400/20 border border-amber-300/60 flex items-center justify-center text-base text-amber-300 shrink-0">
+                  +
+                </span>
+                <div className="text-left">
+                  <div className="text-xs font-bold text-white">Adicionar Próximo Elo</div>
+                  <div className="text-[10px] text-amber-300/85">Continuar o Fio da Vida</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fioViewportRef.current?.scrollBy({ left: 340, behavior: 'smooth' })}
+            className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[#0a0f1d]/90 hover:bg-[#152038] border border-amber-400/50 text-amber-200 items-center justify-center"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

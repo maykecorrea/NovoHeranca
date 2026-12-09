@@ -2,13 +2,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Archive, CheckCircle, Users, HardDrive, Loader2, AlertTriangle, ShieldCheck, Clock, MailWarning } from "lucide-react";
+import { Archive, CheckCircle, Users, HardDrive, Loader2, AlertTriangle, ShieldCheck, Clock, MailWarning, Bot, TreePine, HeartHandshake, ArrowRight } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { useSession } from "@/context/session-provider";
 import { useDatabase, useList, useMemoFirebase } from "@/firebase";
 import { useUserProfile } from "@/hooks/use-user-profile";
+import { useLegacyData } from "@/hooks/use-legacy-data";
 import type { Memory, Recipient } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -31,6 +33,7 @@ export default function DashboardPage() {
   const { session } = useSession();
   const database = useDatabase();
   const { userProfile, isLoading: isProfileLoading, mutate } = useUserProfile();
+  const { clones, unifiedMembers, settings: legacySettings } = useLegacyData();
   const { toast } = useToast();
   const [isCheckingIn, setIsCheckingIn] = useState(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
@@ -245,6 +248,80 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Módulos Integrados do Legado Digital */}
+        <div className="space-y-3">
+          <h2 className="text-lg font-bold tracking-tight">Legado Interativo & Família</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card className="card-glow hover:border-primary/60 transition-all">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Bot className="h-5 w-5 text-primary" />
+                  Avatar Digital (Clone)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Clonagem comportamental, matriz de idioleto (IFC) e voz biométrica ElevenLabs integrada ao WhatsApp.
+                </p>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold">{clones.length} avatar(es)</span>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/dashboard/avatar-digital">
+                      Abrir <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="card-glow hover:border-primary/60 transition-all">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <TreePine className="h-5 w-5 text-emerald-500" />
+                  Árvore Genealógica 3D
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Explore sua linhagem em 6 gerações 3D interativas e acompanhe quem veio antes e depois no Fio da Vida.
+                </p>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold">{unifiedMembers.length} membro(s)</span>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/dashboard/arvore-genealogica">
+                      Explorar <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="card-glow hover:border-primary/60 transition-all">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <HeartHandshake className="h-5 w-5 text-amber-500" />
+                  Círculo Familiar & Guardião
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Defina seu Guardião da Chave de custódia e guarde cápsulas de foto, voz e cartas na linha do tempo.
+                </p>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold">
+                    {legacySettings.guardianKeyId ? 'Guardião Ativo' : 'Sem Guardião'}
+                  </span>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/dashboard/circulo-familiar">
+                      Gerenciar <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </main>
   );
 }

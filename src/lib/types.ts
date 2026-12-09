@@ -175,3 +175,184 @@ export type CustomEmailTemplate = {
   content: string; // HTML content
   createdAt: string;
 };
+
+// =========================================================================
+// MÓDULOS UNIFICADOS: AVATAR DIGITAL (CLONE), ÁRVORE GENEALÓGICA & GUARDIÃO
+// =========================================================================
+
+export type PersonaMatrix = {
+  selfNickname?: string;
+  userNickname?: string;
+  tone?: string;
+  speakingStyle?: string;
+  catchphrases?: string;
+  likesAndPassions?: string;
+  dislikesAndCritiques?: string;
+  memoriesAndFacts?: string;
+  worldviewAndValues?: string;
+  samplePhrases?: string[];
+};
+
+export type FieldDiagnostic = {
+  key: string;
+  fieldId: string;
+  label: string;
+  status: 'approved' | 'weak' | 'missing';
+  currentValue: string;
+  score: number;
+  earnedPoints: number;
+  maxPoints: number;
+  whyItIsWeak: string;
+  howToImprove: string;
+};
+
+export type PillarScore = {
+  label: string;
+  earned: number;
+  max: number;
+  percent: number;
+};
+
+export type ReadinessEvaluation = {
+  approved: boolean;
+  score: number;
+  mathScore: number;
+  semanticScore: number;
+  minimumRequired: number;
+  classification: string;
+  overallSummary: string;
+  simulatedTestReply: string;
+  pillars: PillarScore[];
+  diagnostics: FieldDiagnostic[];
+  failedDiagnostics: FieldDiagnostic[];
+};
+
+export type CloneExtraMemory = {
+  id: string;
+  category: string;
+  content: string;
+  mediaUrl?: string | null;
+  createdAt: string;
+};
+
+export type CloneChatMessage = {
+  id: string;
+  sender: 'user' | 'relative';
+  text: string;
+  audioUrl?: string | null;
+  provider?: string;
+  engine?: string;
+  source?: 'webchat' | 'whatsapp' | 'test_lab';
+  timestamp: string;
+};
+
+export type DigitalClone = {
+  id: string;
+  userId: string;
+  name: string;
+  relationship: string;
+  age?: string | number;
+  purpose: 'in_memoriam' | 'living_legacy';
+  genderHint: 'male' | 'female' | 'neutral';
+  avatarUrl?: string;
+  selfNickname?: string;
+  userNickname?: string;
+  catchphrases?: string;
+  tone?: string;
+  speakingStyle?: string;
+  personalityAndOpinions?: string;
+  likesAndPassions?: string;
+  dislikesAndCritiques?: string;
+  memoriesText?: string;
+  samplePhrases?: string;
+  lifeValues?: string;
+  interviewQ1?: string;
+  interviewQ2?: string;
+  interviewQ3?: string;
+  interviewQ4?: string;
+  selectedTraits?: string[];
+  personaMatrix?: PersonaMatrix | null;
+  compiledSeed?: string;
+  extraMemories?: CloneExtraMemory[];
+  voiceTranscripts?: string[];
+  conversationSummary?: string;
+  voiceId?: string | null;
+  voiceMode?: 'pending' | 'elevenlabs_cloned' | 'clone_failed';
+  voiceError?: string | null;
+  voiceSampleUrl?: string | null;
+  whatsappNumbers?: string[];
+  whatsappFrequency?: 'on_demand' | 'daily' | 'weekly' | 'special_dates';
+  status: 'draft' | 'approved';
+  readinessEvaluation?: ReadinessEvaluation | null;
+  readinessApproved?: boolean;
+  messages?: CloneChatMessage[];
+  approvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FamilyCapsule = {
+  id: string;
+  type: 'origin' | 'letter' | 'voice' | 'photo';
+  dateLabel: string;
+  tags: string[];
+  content: string;
+  mediaUrl?: string | null;
+  createdAt: string;
+};
+
+export type FamilyMember = {
+  id: string;
+  userId: string;
+  name: string;
+  age?: string | number;
+  relationship: string;
+  whyTheyMatter?: string;
+  contactInfo?: string;
+  avatarUrl?: string;
+  poeticSummary?: string;
+  inviteDateLabel?: string;
+  memories?: FamilyCapsule[];
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type LegacyAISettings = {
+  elevenlabsKey?: string;
+  groqKey?: string;
+  openaiKey?: string;
+  geminiKey?: string;
+  whatsappProvider?: 'meta_official' | 'evolution_api';
+  metaAccessToken?: string;
+  metaPhoneNumberId?: string;
+  metaVerifyToken?: string;
+  evolutionBaseUrl?: string;
+  evolutionApiKey?: string;
+  evolutionInstance?: string;
+  guardianKeyId?: string | null;
+  guardianTermsAccepted?: boolean;
+  guardianTermsAcceptedAt?: string | null;
+  personaReminders?: boolean;
+  learnFromShared?: boolean;
+  learnFromVisual?: boolean;
+  updatedAt?: string;
+};
+
+export type UnifiedTreeMember = {
+  id: string;
+  name: string;
+  relationship: string;
+  age?: string | number;
+  avatarUrl?: string;
+  poeticSummary?: string;
+  whyTheyMatter?: string;
+  isGuardian?: boolean;
+  isSelfUser?: boolean;
+  isDigitalRelative?: boolean;
+  isRecipient?: boolean;
+  isSimulated?: boolean;
+  voiceId?: string | null;
+  status?: string;
+  sourceType: 'self' | 'clone' | 'family' | 'recipient' | 'simulated';
+};
+
