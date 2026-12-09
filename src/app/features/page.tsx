@@ -1,80 +1,128 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
-import { ShieldCheck, Zap, Lock, EyeOff, KeyRound, Server } from "lucide-react";
-import Image from "next/image";
+import { Button } from "@/components/ui/button";
+import {
+  ShieldCheck,
+  Zap,
+  Lock,
+  EyeOff,
+  KeyRound,
+  Server,
+  Sparkles,
+  TreePine,
+  HeartHandshake,
+  MessageCircle,
+  Mic,
+  ArrowRight,
+} from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Recursos — Avatar Digital, Árvore Genealógica 3D e Cofre Afetivo",
+  description:
+    "Conheça todos os recursos do Minha Herança Digital: clonagem de personalidade e voz com IA, Árvore Genealógica 3D em 6 gerações, Círculo Familiar, cartas para o futuro e cofre criptografado AES-256.",
+  alternates: {
+    canonical: "/features",
+  },
+};
 
 const features = [
   {
-    icon: EyeOff,
-    title: "Discrição Absoluta com a Camuflagem de Calculadora",
-    description: "Sua privacidade é a camada zero de nossa segurança. O Minha Herança Digital se disfarça como um aplicativo de calculadora comum e totalmente funcional. Ninguém, exceto você, saberá que por trás de uma interface familiar, suas memórias mais preciosas estão guardadas.",
-    imageUrl: "https://images.unsplash.com/photo-1554224154-26032ffc0d07?q=80&w=1925&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
-    imageHint: "calculator privacy",
+    badge: "Avatar Digital (Clone)",
+    icon: Sparkles,
+    title: "Clonagem de Personalidade e Voz com Entrevista Fluida por IA",
+    description:
+      "Mais do que armazenar arquivos: preserve o jeito de falar, o humor, os bordões, os valores e o timbre real da voz de quem você ama. Nossa IA entrevista você em uma conversa natural e monta uma matriz fiel de 9 dimensões comportamentais.",
     points: [
       {
-        icon: ShieldCheck,
-        title: "Interface Dupla",
-        text: "Uma calculadora 100% funcional para operações do dia a dia, que só revela o cofre com sua senha secreta."
+        icon: MessageCircle,
+        title: "Entrevista Fluida com Groq AI",
+        text: "Basta conversar naturalmente por texto ou microfone enquanto o sistema preenche os traços de personalidade ao vivo.",
       },
       {
-        icon: ShieldCheck,
-        title: "Sem Rastros Visuais",
-        text: "Nenhum ícone, notificação ou nome suspeito que denuncie a verdadeira natureza do aplicativo em seu dispositivo."
+        icon: Mic,
+        title: "Voz Biométrica ElevenLabs",
+        text: "Clone o timbre real da voz a partir de áudios simples para que respostas e conselhos sejam ouvidos com emoção autêntica.",
       },
       {
-        icon: ShieldCheck,
-        title: "Acesso por Código Secreto",
-        text: "Apenas a sequência correta de números e operações inserida na calculadora garante acesso ao seu cofre."
+        icon: HeartHandshake,
+        title: "Conversa no Painel e WhatsApp",
+        text: "Permita que filhos e familiares conversem com o Avatar e revisitem histórias no Baú Biográfico a qualquer momento.",
       },
-    ]
+    ],
   },
   {
-    icon: Zap,
-    title: "Entrega Automática por Inatividade (Dead Man's Switch)",
-    description: "A vida é imprevisível. Nosso sistema inteligente de 'Dead Man's Switch' é a sua garantia de que, mesmo no inesperado, seu legado será entregue. Defina um período de inatividade e, se ele for atingido, o Minha Herança Digital iniciará o protocolo de entrega para os guardiões que você escolheu.",
-    imageUrl: "https://images.unsplash.com/photo-1611843467160-25afb8df1074?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
-    imageHint: "automatic delivery",
+    badge: "Árvore Genealógica 3D",
+    icon: TreePine,
+    title: "Árvore Genealógica 3D Interativa e O Fio da Vida em 6 Gerações",
+    description:
+      "Transforme a história da sua família em um monumento vivo. Navegue em 3D por até 6 gerações, abra retratos interativos, escute cápsulas de voz deixadas por avós e pais e veja claramente quem veio antes e depois em O Fio da Vida.",
     points: [
       {
-        icon: Zap,
-        title: "Check-ins de Vida",
-        text: "Confirmações periódicas (configuráveis por você) garantem que o sistema só ative quando for realmente necessário."
+        icon: TreePine,
+        title: "Visualização 3D Viva",
+        text: "Explore retratos em alta definição com busca instantânea, foco suave e integração automática com seus Avatares e Herdeiros.",
       },
       {
-        icon: Zap,
-        title: "Múltiplos Guardiões",
-        text: "Atribua memórias específicas a diferentes pessoas, com mensagens personalizadas para cada uma delas."
+        icon: HeartHandshake,
+        title: "Círculo Familiar e Cápsulas",
+        text: "Anexe fotos, cartas e áudios em cada membro da árvore para que nenhuma história familiar se perca com o tempo.",
       },
-       {
-        icon: Zap,
-        title: "Protocolo de Confirmação Dupla",
-        text: "Opcionalmente, exija uma confirmação em um e-mail secundário antes da entrega, como uma camada extra contra ativações acidentais."
-      },
-    ]
-  },
-  {
-    icon: Lock,
-    title: "Segurança de Nível Militar para Suas Memórias",
-    description: "A segurança não é um opcional, é a nossa fundação. Aplicamos as práticas mais rigorosas da indústria para garantir que suas memórias sejam vistas apenas por você e por quem você autorizar. Seus dados são completamente ilegíveis para qualquer outra pessoa, incluindo nossa equipe.",
-    imageUrl: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
-    imageHint: "data security",
-     points: [
       {
         icon: KeyRound,
-        title: "Criptografia de Ponta a Ponta (E2EE)",
-        text: "Utilizamos o padrão AES-256 bits. Seus dados são criptografados no seu dispositivo e só podem ser descriptografados por você ou seus guardiões."
+        title: "Guardião da Chave",
+        text: "Nomeie oficialmente quem cuidará da continuidade do legado afetivo e digital da família.",
+      },
+    ],
+  },
+  {
+    badge: "Entrega Automática",
+    icon: Zap,
+    title: "Cartas para o Futuro e Entrega Inteligente (Dead Man's Switch)",
+    description:
+      "Agende mensagens para datas especiais — como os 18 anos de um filho ou o dia de um casamento — e conte com nosso protocolo inteligente de check-in e verificação para garantir que seu legado chegue às pessoas certas na hora certa.",
+    points: [
+      {
+        icon: Zap,
+        title: "Check-ins Simples e Personalizáveis",
+        text: "Defina seu intervalo de verificação (7, 15, 30, 60 ou 90 dias) com lembretes gentis e múltiplas camadas contra falsos alarmes.",
+      },
+      {
+        icon: ShieldCheck,
+        title: "Entrega Personalizada por Pessoa",
+        text: "Cada familiar recebe apenas o que foi dedicado a ele — vídeos e cartas aos filhos, documentos e acessos ao cônjuge.",
+      },
+      {
+        icon: EyeOff,
+        title: "Discrição com Modo Calculadora",
+        text: "Interface camuflada opcional para privacidade absoluta no dia a dia, sem ícones ou notificações indiscretas.",
+      },
+    ],
+  },
+  {
+    badge: "Segurança & LGPD",
+    icon: Lock,
+    title: "Criptografia de Nível Militar (AES-256) e Privacidade Zero-Knowledge",
+    description:
+      "A privacidade da sua família é inegociável. Documentos, senhas, cartas e gravações são criptografados com padrão AES-256 e protegidos sob total conformidade com a LGPD.",
+    points: [
+      {
+        icon: KeyRound,
+        title: "Criptografia de Ponta a Ponta",
+        text: "Apenas você e os destinatários autorizados têm acesso ao conteúdo do seu cofre.",
       },
       {
         icon: Server,
-        title: "Arquitetura Zero-Knowledge",
-        text: "Nós não temos as chaves para abrir seus arquivos. Somente você as tem. Isso significa que nem mesmo nossa equipe pode acessar seu conteúdo."
+        title: "Infraestrutura de Alta Disponibilidade",
+        text: "Armazenamento redundante em nuvem de classe mundial para preservar suas memórias por décadas.",
       },
       {
-        icon: Lock,
-        title: "Infraestrutura Segura na Nuvem",
-        text: "Seus dados criptografados são armazenados em servidores de classe mundial, garantindo a integridade e disponibilidade."
+        icon: ShieldCheck,
+        title: "Controle Total e 2FA",
+        text: "Autenticação em dois fatores, edição livre a qualquer momento e direito total de exportação ou exclusão.",
       },
-    ]
+    ],
   },
 ];
 
@@ -82,58 +130,82 @@ export default function FeaturesPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <LandingHeader />
-      <main className="flex-1">
-        <section className="w-full py-20 md:py-28 lg:py-32 bg-card">
-          <div className="container mx-auto px-4 md:px-6 text-center">
-            <h1 className="text-4xl font-black tracking-tighter sm:text-5xl md:text-6xl text-glow">
-              Recursos Construídos para Proteger Seu Legado
+      <main className="flex-1 pt-20">
+        <section className="w-full py-20 md:py-28 border-b border-border/60 bg-gradient-to-b from-card/60 to-background">
+          <div className="container mx-auto px-4 md:px-6 max-w-4xl text-center">
+            <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1 text-xs font-semibold text-primary mb-6">
+              <Sparkles className="h-3.5 w-3.5" />
+              Ecossistema Completo de Legado Afetivo &amp; Digital
+            </span>
+            <h1 className="text-4xl font-black tracking-tight sm:text-5xl md:text-6xl">
+              Tecnologia feita com sensibilidade para eternizar o que mais importa
             </h1>
-            <p className="mt-6 max-w-3xl mx-auto text-muted-foreground md:text-xl">
-              Descubra a tecnologia e o cuidado por trás de cada funcionalidade do Minha Herança Digital, projetada para oferecer segurança, discrição e paz de espírito.
+            <p className="mt-6 max-w-2xl mx-auto text-muted-foreground text-base md:text-lg leading-relaxed">
+              Do timbre real da sua voz na IA à Árvore Genealógica 3D e ao cofre criptografado para sua família — tudo integrado em um único lugar simples e acolhedor.
             </p>
           </div>
         </section>
 
-        <section className="w-full py-20 md:py-24 lg:py-28">
-          <div className="container mx-auto px-4 md:px-6">
-            <div className="grid gap-28">
-              {features.map((feature, index) => (
-                <div key={feature.title} className="grid gap-10 md:grid-cols-2 md:items-center">
-                  <div className={`md:order-${index % 2 === 0 ? 2 : 1} animate-fade-in-up group`}>
-                     <div className="image-glow rounded-xl overflow-hidden">
-                        <Image
-                            src={feature.imageUrl}
-                            alt={feature.title}
-                            width={600}
-                            height={400}
-                            className="rounded-xl shadow-2xl object-cover w-full h-full transition-transform duration-500 ease-in-out group-hover:scale-105"
-                            data-ai-hint={feature.imageHint}
-                        />
+        <section className="w-full py-16 md:py-24">
+          <div className="container mx-auto px-4 md:px-6 max-w-6xl space-y-12">
+            {features.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <div
+                  key={feature.title}
+                  className="rounded-3xl border border-border/70 bg-card/50 p-6 sm:p-10 shadow-sm"
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-start gap-8">
+                    <div className="lg:w-5/12 space-y-4">
+                      <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/25 px-3 py-1 text-xs font-semibold text-primary">
+                        <Icon className="h-3.5 w-3.5" />
+                        {feature.badge}
+                      </div>
+                      <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                        {feature.title}
+                      </h2>
+                      <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
+                        {feature.description}
+                      </p>
                     </div>
-                  </div>
-                  <div className={`md:order-${index % 2 === 0 ? 1 : 2} animate-fade-in-up`}>
-                    <div className="inline-block rounded-lg bg-muted px-3 py-1 text-sm font-semibold text-primary mb-4">
-                      <feature.icon className="inline-block h-4 w-4 mr-2" />
-                      {feature.title.split(" com ")[0]}
+                    <div className="lg:w-7/12 grid sm:grid-cols-1 gap-4">
+                      {feature.points.map((point) => {
+                        const PointIcon = point.icon;
+                        return (
+                          <div
+                            key={point.title}
+                            className="flex items-start gap-4 rounded-2xl border border-border/60 bg-background/60 p-4"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                              <PointIcon className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <h3 className="font-semibold text-sm sm:text-base">
+                                {point.title}
+                              </h3>
+                              <p className="text-xs sm:text-sm text-muted-foreground mt-1 leading-relaxed">
+                                {point.text}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <h2 className="text-3xl font-bold tracking-tight">{feature.title}</h2>
-                    <p className="mt-4 text-muted-foreground text-lg">{feature.description}</p>
-                    <ul className="mt-8 space-y-6">
-                      {feature.points.map((point) => (
-                        <li key={point.title} className="flex items-start gap-4">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary flex-shrink-0 mt-1">
-                             <point.icon className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <h4 className="font-semibold">{point.title}</h4>
-                            <p className="text-muted-foreground text-sm">{point.text}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
                   </div>
                 </div>
-              ))}
+              );
+            })}
+
+            <div className="text-center pt-6">
+              <Button asChild size="lg" className="rounded-xl px-8 font-semibold">
+                <Link href="/signup?plan=mensal">
+                  Experimentar Grátis por 14 Dias
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+              <p className="text-xs text-muted-foreground mt-3">
+                Sem cartão de crédito • Configure em menos de 5 minutos
+              </p>
             </div>
           </div>
         </section>

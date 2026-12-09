@@ -1,33 +1,133 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 import { SessionProvider } from "@/context/session-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ChatAssistant } from "@/components/chatbot/chat-assistant";
-import Script from "next/script"; // Importação necessária para o Google Analytics
+import Script from "next/script";
 
-const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://minhaherancadigital.com';
+const siteUrl = (
+  process.env.NEXT_PUBLIC_BASE_URL || "https://minhaherancadigital.com.br"
+).replace(/\/+$/, "");
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#070d19" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+  ],
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
-  title: "Minha Herança Digital",
-  description: "Seu cofre de herança digital seguro para proteger senhas, documentos e memórias, garantindo a entrega automática para seus herdeiros.",
-  openGraph: {
-    title: "Minha Herança Digital | Proteja Seu Legado",
-    description: "Garanta que suas informações mais importantes, senhas e memórias cheguem às pessoas certas. Conheça o cofre digital com entrega automática.",
-    url: siteUrl,
-    siteName: 'Minha Herança Digital',
-    images: [
-      {
-        url: `${siteUrl}/img/imgfun.jpg`,
-        width: 1200,
-        height: 630,
-        alt: 'Mãos de diferentes gerações se tocando, simbolizando legado.',
-      },
-    ],
-    locale: 'pt_BR',
-    type: 'website',
+  metadataBase: new URL(siteUrl),
+  title: {
+    default:
+      "Minha Herança Digital — Preserve Vozes, Memórias, Árvore Genealógica 3D e Legado Familiar",
+    template: "%s | Minha Herança Digital",
   },
+  description:
+    "Eternize a voz, as histórias e o jeito de ser de quem você ama. Crie seu Avatar Digital com IA, construa sua Árvore Genealógica 3D, envie cartas para o futuro e proteja o patrimônio da sua família com criptografia ponta a ponta.",
+  keywords: [
+    "minha herança digital",
+    "herança digital",
+    "legado afetivo",
+    "legado digital",
+    "avatar digital",
+    "clonagem de voz e personalidade",
+    "árvore genealógica 3D",
+    "árvore genealógica online",
+    "cofre digital familiar",
+    "cartas para o futuro",
+    "memórias de família",
+    "entrega automática de legado",
+    "dead man's switch brasil",
+    "proteção de patrimônio digital",
+  ],
+  authors: [{ name: "Minha Herança Digital", url: siteUrl }],
+  creator: "Minha Herança Digital",
+  publisher: "Minha Herança Digital",
+  category: "Family & Digital Legacy",
+  alternates: {
+    canonical: "/",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  openGraph: {
+    title:
+      "Minha Herança Digital — Sua Voz, Suas Histórias e Seu Cuidado Vivos Para Sempre",
+    description:
+      "Avatar Digital com Clonagem de Personalidade e Voz, Árvore Genealógica 3D, Cartas para o Futuro e Cofre Familiar com Entrega Automática. Teste grátis por 14 dias sem cartão.",
+    url: siteUrl,
+    siteName: "Minha Herança Digital",
+    locale: "pt_BR",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title:
+      "Minha Herança Digital — Preserve Vozes, Memórias e Árvore Genealógica 3D",
+    description:
+      "Eternize o jeito de falar, as histórias da sua família em 3D e proteja tudo o que importa com criptografia ponta a ponta. 14 dias grátis sem cartão.",
+  },
+};
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "Minha Herança Digital",
+      url: siteUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteUrl}/icon-512.png`,
+        width: 512,
+        height: 512,
+      },
+      email: "help@minhaherancadigital.com",
+      telephone: "+55-11-97527-1829",
+      taxID: "51.144.507/0001-50",
+      contactPoint: [
+        {
+          "@type": "ContactPoint",
+          telephone: "+55-11-97527-1829",
+          contactType: "customer support",
+          areaServed: "BR",
+          availableLanguage: ["Portuguese"],
+        },
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
+      name: "Minha Herança Digital",
+      description:
+        "Plataforma brasileira de legado afetivo e digital: Avatar Digital com IA, Árvore Genealógica 3D, Círculo Familiar e Cofre Criptografado com Entrega Automática.",
+      inLanguage: "pt-BR",
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+  ],
 };
 
 export default function RootLayout({
@@ -49,12 +149,22 @@ export default function RootLayout({
           `}
         </Script>
         {/* End Google Tag Manager */}
-        
+
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700;800;900&family=Roboto:wght@400;700&family=Lato:wght@400;700&family=Montserrat:wght@400;700&family=Open+Sans:wght@400;700&family=Playfair+Display:wght@400;700&family=Source+Code+Pro:wght@400;700&display=swap"
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,500;0,700;1,500;1,700&display=swap"
           rel="stylesheet"
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(organizationJsonLd),
+          }}
         />
       </head>
       <body
@@ -64,11 +174,11 @@ export default function RootLayout({
       >
         {/* Google Tag Manager (noscript) */}
         <noscript>
-          <iframe 
+          <iframe
             src="https://www.googletagmanager.com/ns.html?id=GTM-N3C7VBML"
-            height="0" 
-            width="0" 
-            style={{ display: 'none', visibility: 'hidden' }}
+            height="0"
+            width="0"
+            style={{ display: "none", visibility: "hidden" }}
           />
         </noscript>
         {/* End Google Tag Manager (noscript) */}
