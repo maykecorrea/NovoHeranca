@@ -1304,13 +1304,14 @@ export function AvatarWizard({
                       key={chip.label}
                       type="button"
                       onClick={() => toggleTrait(chip.value)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all duration-200 ${
                         active
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-background border-border text-muted-foreground hover:border-primary/60'
+                          ? 'bg-gradient-to-r from-primary to-sky-500 text-white border-primary ring-2 ring-primary/35 shadow-[0_0_20px_-4px_hsl(var(--primary)/0.8)] scale-[1.03]'
+                          : 'bg-background/80 border-border text-muted-foreground hover:border-primary/60 hover:text-foreground hover:bg-primary/5'
                       }`}
                     >
-                      {chip.label}
+                      {active && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{chip.label}</span>
                     </button>
                   );
                 })}
@@ -1322,10 +1323,10 @@ export function AvatarWizard({
               <button
                 type="button"
                 onClick={() => setStep2Mode('chat')}
-                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                className={`p-4 rounded-xl border-2 text-left transition-all duration-200 ${
                   step2Mode === 'chat'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:border-primary/40'
+                    ? 'border-primary bg-gradient-to-br from-primary/20 via-primary/10 to-sky-500/5 ring-2 ring-primary/30 shadow-[0_0_24px_-6px_hsl(var(--primary)/0.65)]'
+                    : 'border-border bg-card hover:border-primary/40 hover:bg-primary/[0.03]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -1343,10 +1344,10 @@ export function AvatarWizard({
               <button
                 type="button"
                 onClick={() => setStep2Mode('write')}
-                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                className={`p-4 rounded-xl border-2 text-left transition-all duration-200 ${
                   step2Mode === 'write'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:border-primary/40'
+                    ? 'border-primary bg-gradient-to-br from-primary/20 via-primary/10 to-sky-500/5 ring-2 ring-primary/30 shadow-[0_0_24px_-6px_hsl(var(--primary)/0.65)]'
+                    : 'border-border bg-card hover:border-primary/40 hover:bg-primary/[0.03]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">

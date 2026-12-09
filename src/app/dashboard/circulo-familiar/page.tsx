@@ -251,8 +251,8 @@ export default function CirculoFamiliarPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Avatar className={`w-13 h-13 border-2 shrink-0 ${isG ? 'border-emerald-500' : 'border-primary/60'}`}>
-                        <AvatarImage src={member.avatarUrl || undefined} />
+                      <Avatar className={`w-14 h-14 border-2 shrink-0 overflow-hidden ${isG ? 'border-emerald-500' : 'border-primary/60'}`}>
+                        <AvatarImage src={member.avatarUrl || undefined} className="object-cover" />
                         <AvatarFallback className="bg-primary/10 text-primary font-bold">
                           {member.name.slice(0, 2).toUpperCase()}
                         </AvatarFallback>
