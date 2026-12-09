@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -168,6 +169,7 @@ function buildPBRTextures() {
   bCtx.fillStyle = bGrad;
   bCtx.fillRect(0, 0, 128, 128);
   const bokehTex = new THREE.CanvasTexture(bokehCanvas);
+  bokehTex.colorSpace = THREE.SRGBColorSpace;
 
   // 2. Oak Bark Albedo + Bump
   const barkW = 512;
@@ -180,9 +182,9 @@ function buildPBRTextures() {
   const hCtx = bumpCanvas.getContext('2d')!;
 
   const baseGrad = aCtx.createLinearGradient(0, 0, 0, barkH);
-  baseGrad.addColorStop(0, '#5c3a21');
-  baseGrad.addColorStop(0.5, '#4f311b');
-  baseGrad.addColorStop(1, '#5c3a21');
+  baseGrad.addColorStop(0, '#7c5233');
+  baseGrad.addColorStop(0.5, '#6b4428');
+  baseGrad.addColorStop(1, '#7c5233');
   aCtx.fillStyle = baseGrad;
   aCtx.fillRect(0, 0, barkW, barkH);
 
@@ -194,10 +196,10 @@ function buildPBRTextures() {
     const width = 1.2 + (i % 5) * 1.1;
     const isCrevice = i % 4 === 0;
     aCtx.strokeStyle = isCrevice
-      ? 'rgba(32, 18, 9, 0.75)'
+      ? 'rgba(46, 26, 13, 0.72)'
       : i % 2 === 0
-        ? 'rgba(138, 94, 58, 0.55)'
-        : 'rgba(110, 72, 42, 0.50)';
+        ? 'rgba(182, 130, 86, 0.62)'
+        : 'rgba(146, 98, 60, 0.56)';
     aCtx.lineWidth = width;
     aCtx.beginPath();
 
@@ -220,6 +222,7 @@ function buildPBRTextures() {
   }
 
   const barkAlbedo = wrapRepeat(new THREE.CanvasTexture(albedoCanvas), 1, 1);
+  barkAlbedo.colorSpace = THREE.SRGBColorSpace;
   const barkBump = wrapRepeat(new THREE.CanvasTexture(bumpCanvas), 1, 1);
 
   // 3. Moss Carpet
@@ -227,7 +230,7 @@ function buildPBRTextures() {
   mossCanvas.width = 256;
   mossCanvas.height = 256;
   const msCtx = mossCanvas.getContext('2d')!;
-  msCtx.fillStyle = '#0e291e';
+  msCtx.fillStyle = '#1d4d35';
   msCtx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 500; i++) {
     const mx = (i * 97.3) % 256;
@@ -236,19 +239,20 @@ function buildPBRTextures() {
     const tone = i % 5;
     msCtx.fillStyle =
       tone === 0
-        ? 'rgba(6, 78, 59, 0.65)'
+        ? 'rgba(21, 128, 61, 0.68)'
         : tone === 1
-          ? 'rgba(16, 185, 129, 0.35)'
+          ? 'rgba(34, 197, 94, 0.45)'
           : tone === 2
-            ? 'rgba(52, 211, 153, 0.22)'
+            ? 'rgba(134, 239, 172, 0.28)'
             : tone === 3
-              ? 'rgba(180, 83, 9, 0.25)'
-              : 'rgba(20, 45, 32, 0.7)';
+              ? 'rgba(217, 119, 6, 0.30)'
+              : 'rgba(22, 101, 52, 0.72)';
     msCtx.beginPath();
     msCtx.arc(mx, my, mr, 0, Math.PI * 2);
     msCtx.fill();
   }
   const mossAlbedo = wrapRepeat(new THREE.CanvasTexture(mossCanvas), 3, 3);
+  mossAlbedo.colorSpace = THREE.SRGBColorSpace;
 
   // 4. Botanical Oak Foliage
   const folCanvas = document.createElement('canvas');
@@ -259,9 +263,9 @@ function buildPBRTextures() {
   const fbCtx = folBumpCanvas.getContext('2d')!;
 
   const fBaseGrad = fCtx2.createRadialGradient(256, 256, 60, 256, 256, 340);
-  fBaseGrad.addColorStop(0, '#052b19');
-  fBaseGrad.addColorStop(0.6, '#031f12');
-  fBaseGrad.addColorStop(1, '#02150c');
+  fBaseGrad.addColorStop(0, '#1a5c34');
+  fBaseGrad.addColorStop(0.6, '#124728');
+  fBaseGrad.addColorStop(1, '#0d361e');
   fCtx2.fillStyle = fBaseGrad;
   fCtx2.fillRect(0, 0, 512, 512);
 
@@ -282,15 +286,15 @@ function buildPBRTextures() {
   };
 
   const leafColors = [
-    '#054326',
-    '#0b6b3a',
+    '#14532d',
     '#15803d',
     '#16a34a',
     '#22c55e',
     '#4ade80',
     '#65a30d',
     '#84cc16',
-    '#d97706',
+    '#a3e635',
+    '#f59e0b',
   ];
 
   for (let i = 0; i < 1100; i++) {
@@ -316,6 +320,7 @@ function buildPBRTextures() {
   }
 
   const foliageAlbedo = wrapRepeat(new THREE.CanvasTexture(folCanvas), 1.5, 1.5);
+  foliageAlbedo.colorSpace = THREE.SRGBColorSpace;
   const foliageBump = wrapRepeat(new THREE.CanvasTexture(folBumpCanvas), 1.5, 1.5);
 
   return { bokehTex, barkAlbedo, barkBump, mossAlbedo, foliageAlbedo, foliageBump };
@@ -606,6 +611,7 @@ function createGenealogicalCardMesh(
   ctx.fillText('Minha Herança Digital • Árvore', infoLeftX, sealY + 44);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
 
@@ -627,6 +633,8 @@ function createGenealogicalCardMesh(
     side: THREE.DoubleSide,
     depthTest: true,
     depthWrite: true,
+    fog: false,
+    toneMapped: false,
   });
 
   const mesh = new THREE.Mesh(cardGeo, cardMat);
@@ -807,7 +815,7 @@ export function GenealogicalTree3D({
     const aspect = width / height || 1.5;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x05060a, 0.011);
+    scene.fog = new THREE.Fog(0x0d1726, 130, 290);
     sceneRef.current = scene;
 
     const initialCamY = 22.5;
@@ -819,11 +827,20 @@ export function GenealogicalTree3D({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 1.28;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Soft studio IBL environment so PBR oak bark, foliage, and golden acorns catch natural light
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    if ('environmentIntensity' in scene) {
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.52;
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -840,26 +857,28 @@ export function GenealogicalTree3D({
     controls.enableZoom = true;
     controlsRef.current = controls;
 
-    // Lights
-    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x3b2313, 0.9));
-    const keySun = new THREE.DirectionalLight(0xffedd5, 1.15);
-    keySun.position.set(16, 28, 22);
+    // Golden-Hour Sanctuary Lighting (calibrated for Three.js r187 physical light units)
+    scene.add(new THREE.AmbientLight(0xe2f0ff, 0.65));
+    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x3f623d, 1.9));
+
+    const keySun = new THREE.DirectionalLight(0xfff1d6, 2.85);
+    keySun.position.set(22, 36, 36);
     scene.add(keySun);
 
-    const fillSun = new THREE.DirectionalLight(0xfde68a, 0.85);
-    fillSun.position.set(-18, 22, 20);
+    const fillSun = new THREE.DirectionalLight(0xdbeafe, 1.55);
+    fillSun.position.set(-24, 24, 28);
     scene.add(fillSun);
 
-    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 0.85, 45);
-    goldenCanopyLight.position.set(0, 12.5, -2.0);
+    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 3.4, 65, 0.6);
+    goldenCanopyLight.position.set(0, 19.5, 8.0);
     scene.add(goldenCanopyLight);
 
-    const heartCoreLight = new THREE.PointLight(0xf59e0b, 0.7, 30);
-    heartCoreLight.position.set(0, 5.5, 0.8);
+    const heartCoreLight = new THREE.PointLight(0xf59e0b, 3.0, 50, 0.6);
+    heartCoreLight.position.set(0, 8.0, 6.5);
     scene.add(heartCoreLight);
 
-    const foliageBacklight = new THREE.DirectionalLight(0xdcfce7, 0.85);
-    foliageBacklight.position.set(-14, 38, -26);
+    const foliageBacklight = new THREE.DirectionalLight(0xa7f3d0, 1.85);
+    foliageBacklight.position.set(-14, 38, -28);
     scene.add(foliageBacklight);
 
     // Build Procedural Oak Tree
@@ -870,47 +889,57 @@ export function GenealogicalTree3D({
       map: pbr.barkAlbedo,
       bumpMap: pbr.barkBump,
       bumpScale: 0.22,
-      color: 0x8a5a36,
-      roughness: 0.82,
+      color: 0xe6b88a,
+      roughness: 0.76,
       metalness: 0.04,
+      emissive: 0x2b1709,
+      emissiveIntensity: 0.26,
       side: THREE.DoubleSide,
     });
     const sunlitFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
       bumpScale: 0.18,
-      color: 0x4a8c3f,
-      roughness: 0.68,
-      metalness: 0.05,
+      color: 0xb7f29b,
+      roughness: 0.56,
+      metalness: 0.04,
+      emissive: 0x13381d,
+      emissiveIntensity: 0.24,
     });
     const deepFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
       bumpScale: 0.16,
-      color: 0x245426,
-      roughness: 0.84,
+      color: 0x6ec972,
+      roughness: 0.72,
       metalness: 0.03,
+      emissive: 0x0c2916,
+      emissiveIntensity: 0.2,
     });
     const oliveFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
       bumpScale: 0.16,
-      color: 0x769b3e,
-      roughness: 0.72,
-      metalness: 0.06,
+      color: 0xdef07d,
+      roughness: 0.6,
+      metalness: 0.05,
+      emissive: 0x24330c,
+      emissiveIntensity: 0.22,
     });
     const goldenAcornMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      roughness: 0.22,
+      color: 0xfbbf24,
+      roughness: 0.2,
       metalness: 0.85,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.35,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.72,
     });
-    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.88, metalness: 0.06 });
+    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2a, roughness: 0.8, metalness: 0.06 });
     const runeStoneMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.9,
+      color: 0x64748b,
+      roughness: 0.85,
       metalness: 0.1,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.24,
       bumpMap: pbr.barkBump,
       bumpScale: 0.08,
     });
@@ -921,9 +950,11 @@ export function GenealogicalTree3D({
       map: pbr.mossAlbedo,
       bumpMap: pbr.barkBump,
       bumpScale: 0.14,
-      color: 0x2e4a28,
-      roughness: 0.92,
+      color: 0x7bc474,
+      roughness: 0.86,
       metalness: 0.04,
+      emissive: 0x0f2b18,
+      emissiveIntensity: 0.22,
     });
     const moundMesh = new THREE.Mesh(moundGeo, moundMat);
     moundMesh.position.y = -0.32;
@@ -1190,8 +1221,8 @@ export function GenealogicalTree3D({
       controls.update();
 
       const time = Date.now() * 0.0014;
-      goldenCanopyLight.intensity = 0.75 + Math.sin(time * 1.3) * 0.08;
-      heartCoreLight.intensity = 0.7 + Math.sin(time * 1.6) * 0.12;
+      goldenCanopyLight.intensity = 3.2 + Math.sin(time * 1.3) * 0.35;
+      heartCoreLight.intensity = 2.8 + Math.sin(time * 1.6) * 0.35;
 
       livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.015;
       livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.01;
@@ -1224,6 +1255,8 @@ export function GenealogicalTree3D({
       container.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', onResize);
       controls.dispose();
+      envRT.dispose();
+      pmremGenerator.dispose();
       renderer.dispose();
     };
   }, [flyToFruit]);
@@ -1378,11 +1411,25 @@ export function GenealogicalTree3D({
   return (
     <div className="space-y-6">
       {/* 3D CANVAS SHELL */}
-      <div className="relative w-full h-[560px] sm:h-[680px] rounded-3xl overflow-hidden bg-[#05060a] border border-primary/25 shadow-2xl">
+      <div
+        className="relative w-full h-[560px] sm:h-[660px] rounded-3xl overflow-hidden border border-primary/25 shadow-2xl"
+        style={{
+          background:
+            'radial-gradient(ellipse 80% 70% at 50% 42%, #1d3548 0%, #102033 46%, #091220 82%, #060b14 100%)',
+        }}
+      >
+        {/* Warm golden-hour sky halo behind the canopy */}
+        <div
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              'radial-gradient(circle at 52% 38%, rgba(251, 191, 36, 0.22) 0%, rgba(52, 211, 153, 0.08) 36%, rgba(0, 0, 0, 0) 68%)',
+          }}
+        />
         {/* Top-Left Title */}
-        <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none max-w-[230px] sm:max-w-md">
+        <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none max-w-[230px] sm:max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
           <div className="flex items-center gap-2 mb-1">
-            <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider">
+            <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider backdrop-blur-sm">
               Minha Herança Digital
             </Badge>
             <span className="text-xs text-amber-300 font-medium">
@@ -1390,7 +1437,7 @@ export function GenealogicalTree3D({
             </span>
           </div>
           <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight">Árvore Genealógica 3D</h2>
-          <p className="hidden sm:block text-xs text-slate-300/80 mt-1 leading-relaxed">
+          <p className="hidden sm:block text-xs text-slate-200/90 mt-1 leading-relaxed">
             Visão frontal da linhagem familiar em 6 gerações. Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
           </p>
         </div>
@@ -1672,7 +1719,7 @@ export function GenealogicalTree3D({
         </div>
 
         {/* Three.js WebGL Mount */}
-        <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing block" />
+        <div ref={containerRef} className="relative z-10 w-full h-full cursor-grab active:cursor-grabbing block" />
       </div>
 
       {/* =====================================================================
