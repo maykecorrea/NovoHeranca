@@ -1,6 +1,13 @@
-
+import type { Metadata } from "next";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
+
+export const metadata: Metadata = {
+  title: "Política de Cookies",
+  description:
+    "Entenda como utilizamos cookies essenciais e analíticos no Minha Herança Digital.",
+  alternates: { canonical: "/politica-de-cookies" },
+};
 
 export default function CookiePolicyPage() {
   return (

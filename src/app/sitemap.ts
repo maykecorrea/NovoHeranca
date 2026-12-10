@@ -1,6 +1,9 @@
 import type { MetadataRoute } from 'next';
+import { SEO_GUIDES } from '@/lib/seo-guides';
 
-const siteUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://minhaherancadigital.com.br').replace(/\/+$/, '');
+const siteUrl = (
+  process.env.NEXT_PUBLIC_BASE_URL || 'https://minhaherancadigital.com.br'
+).replace(/\/+$/, '');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -12,16 +15,46 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
-      url: `${siteUrl}/features`,
+      url: `${siteUrl}/avatar-digital`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
+      url: `${siteUrl}/arvore-genealogica-3d`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
+      url: `${siteUrl}/cartas-para-o-futuro`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
+      url: `${siteUrl}/guias`,
       lastModified: now,
       changeFrequency: 'weekly',
       priority: 0.9,
+    },
+    ...SEO_GUIDES.map((guide) => ({
+      url: `${siteUrl}/guias/${guide.slug}`,
+      lastModified: new Date(guide.updatedAt),
+      changeFrequency: 'monthly' as const,
+      priority: 0.85,
+    })),
+    {
+      url: `${siteUrl}/features`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.85,
     },
     {
       url: `${siteUrl}/pricing`,
       lastModified: now,
       changeFrequency: 'weekly',
-      priority: 0.9,
+      priority: 0.85,
     },
     {
       url: `${siteUrl}/signup`,

@@ -34,12 +34,12 @@ export function LandingFooter() {
           {/* Plataforma (SEO internal linking) */}
           <div>
             <h4 className="font-semibold text-sm text-foreground mb-3">
-              Plataforma
+              Plataforma &amp; Guias
             </h4>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
+            <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
                 <Link
-                  href="/#avatar-digital"
+                  href="/avatar-digital"
                   className="hover:text-foreground transition-colors"
                 >
                   Avatar Digital (Personalidade &amp; Voz)
@@ -47,10 +47,26 @@ export function LandingFooter() {
               </li>
               <li>
                 <Link
-                  href="/#arvore-genealogica"
+                  href="/arvore-genealogica-3d"
                   className="hover:text-foreground transition-colors"
                 >
                   Árvore Genealógica 3D
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/cartas-para-o-futuro"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Cartas para o Futuro
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/guias"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Guias de Herança Digital
                 </Link>
               </li>
               <li>
