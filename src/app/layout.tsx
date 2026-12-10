@@ -111,6 +111,11 @@ export const metadata: Metadata = {
     description:
       "Eternize o jeito de falar, as histórias da sua família em 3D e proteja tudo o que importa com criptografia ponta a ponta. 14 dias grátis sem cartão.",
   },
+  verification: {
+    other: {
+      "msvalidate.01": "EF680684E79915C8D8202C1B13DEC944",
+    },
+  },
 };
 
 const organizationJsonLd = {
