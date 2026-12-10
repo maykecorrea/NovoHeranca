@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useLegacyData } from '@/hooks/use-legacy-data';
 import { useToast } from '@/hooks/use-toast';
+import { BetaBadge } from '@/components/ui/beta-badge';
 
 export default function IntegracoesPage() {
   const { toast } = useToast();
@@ -132,7 +133,10 @@ export default function IntegracoesPage() {
   return (
     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6 max-w-4xl">
       <div>
-        <h1 className="text-3xl font-black tracking-tighter text-glow">WhatsApp & APIs de IA / Voz</h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-3xl font-black tracking-tighter text-glow">WhatsApp & APIs de IA / Voz</h1>
+          <BetaBadge size="sm" />
+        </div>
         <p className="text-sm text-muted-foreground mt-1">
           Configure os motores de clonagem biométrica vocal (ElevenLabs), inteligência biográfica (Groq / OpenAI / Gemini / Ollama) e disparo oficial no WhatsApp.
         </p>

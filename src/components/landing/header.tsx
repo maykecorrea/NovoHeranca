@@ -28,6 +28,7 @@ import {
 import { usePathname } from "next/navigation";
 import { useHomeLocale } from "@/context/home-locale-context";
 import { LOCALE_META, SUPPORTED_LOCALES } from "@/lib/i18n/geo-locale";
+import { BetaBadge } from "@/components/ui/beta-badge";
 
 export function LandingHeader() {
   const [hasScrolled, setHasScrolled] = useState(false);
@@ -71,17 +72,33 @@ export function LandingHeader() {
     <>
       <Link
         href="/avatar-digital"
-        className={navLinkClass}
+        className={cn(navLinkClass, "inline-flex items-center gap-1.5")}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        {t.header.navAvatar}
+        <span>{t.header.navAvatar}</span>
+        <BetaBadge
+          size="xs"
+          className={
+            isHomePage && !hasScrolled
+              ? "text-amber-200 border-amber-300/50"
+              : undefined
+          }
+        />
       </Link>
       <Link
         href="/arvore-genealogica-3d"
-        className={navLinkClass}
+        className={cn(navLinkClass, "inline-flex items-center gap-1.5")}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        {t.header.navTree}
+        <span>{t.header.navTree}</span>
+        <BetaBadge
+          size="xs"
+          className={
+            isHomePage && !hasScrolled
+              ? "text-amber-200 border-amber-300/50"
+              : undefined
+          }
+        />
       </Link>
       <Link
         href="/cartas-para-o-futuro"

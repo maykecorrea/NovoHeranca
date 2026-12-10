@@ -22,6 +22,7 @@ import {
 import { useLegacyData } from '@/hooks/use-legacy-data';
 import { AvatarWizard } from '@/components/legacy/avatar-wizard';
 import { useToast } from '@/hooks/use-toast';
+import { BetaBadge } from '@/components/ui/beta-badge';
 import type { DigitalClone } from '@/lib/types';
 
 function AvatarDigitalContent() {
@@ -89,7 +90,10 @@ function AvatarDigitalContent() {
             <Sparkles className="w-3 h-3 mr-1" />
             Clonagem Comportamental & Biométrica Vocal
           </Badge>
-          <h1 className="text-3xl font-black tracking-tighter text-glow">Avatar Digital (Clone)</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-black tracking-tighter text-glow">Avatar Digital (Clone)</h1>
+            <BetaBadge size="sm" />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Crie e calibre Avatares Digitais com a voz real, o jeito de falar, memórias e opiniões de quem você ama — ou do seu próprio legado.
           </p>

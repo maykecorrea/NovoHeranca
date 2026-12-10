@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { BetaBadge } from '@/components/ui/beta-badge';
 import {
   Search,
   Sparkles,
@@ -1781,9 +1782,15 @@ export function GenealogicalTree3D({
                 {activeFamily.length} membro{activeFamily.length === 1 ? '' : 's'}
               </span>
             </div>
-            <h2 className="text-base sm:text-xl font-black text-white tracking-tight leading-tight">
-              Árvore Genealógica 3D
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base sm:text-xl font-black text-white tracking-tight leading-tight">
+                Árvore Genealógica 3D
+              </h2>
+              <BetaBadge
+                size="xs"
+                className="text-amber-200 border-amber-300/50"
+              />
+            </div>
             <p className="hidden lg:block text-[11px] text-slate-200/85 mt-0.5 leading-snug">
               Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
             </p>

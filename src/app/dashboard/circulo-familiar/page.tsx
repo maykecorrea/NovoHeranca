@@ -30,6 +30,7 @@ import { FamilyMemberModal } from '@/components/legacy/family-member-modal';
 import { FamilyInspectorDrawer } from '@/components/legacy/family-inspector-drawer';
 import { GuardianAgreementModal } from '@/components/legacy/guardian-agreement-modal';
 import { useToast } from '@/hooks/use-toast';
+import { BetaBadge } from '@/components/ui/beta-badge';
 import type { FamilyMember, UnifiedTreeMember } from '@/lib/types';
 
 export default function CirculoFamiliarPage() {
@@ -96,7 +97,10 @@ export default function CirculoFamiliarPage() {
     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black tracking-tighter text-glow">Círculo Familiar & Guardiões</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-black tracking-tighter text-glow">Círculo Familiar & Guardiões</h1>
+            <BetaBadge size="sm" />
+          </div>
           <p className="text-sm text-muted-foreground mt-1">
             Suas pessoas queridas, cápsulas afetivas dedicadas e a custódia do seu legado no Minha Herança Digital.
           </p>
