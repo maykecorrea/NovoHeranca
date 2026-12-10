@@ -173,39 +173,41 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
-         <SidebarRail />
-        <SidebarHeader className="flex items-center justify-between p-3">
+        <SidebarRail />
+        <SidebarHeader className="flex items-center justify-between p-2.5 group-data-[collapsible=icon]:px-2">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2.5 text-sidebar-foreground transition-colors hover:text-sidebar-primary"
+            className="flex items-center gap-2 text-sidebar-foreground transition-colors hover:text-sidebar-primary min-w-0"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-sidebar-primary-foreground">
-              <Image src="/img/logo1.png" alt="Logo" width={24} height={24} className="icon-glow" style={{ height: 'auto', width: 'auto' }} />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sidebar-primary-foreground">
+              <Image src="/img/logo1.png" alt="Logo" width={22} height={22} className="icon-glow h-5 w-5 object-contain" />
             </div>
-            <span className="text-lg font-semibold text-glow group-data-[collapsible=icon]:hidden">Minha Herança Digital</span>
+            <span className="text-sm font-bold tracking-tight truncate text-glow group-data-[collapsible=icon]:hidden">
+              Minha Herança
+            </span>
           </Link>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="px-1.5 group-data-[collapsible=icon]:px-1">
           <NavLinks />
         </SidebarContent>
-        <SidebarFooter>
-           <div className="flex items-center gap-2">
-            <Avatar className="h-9 w-9">
-              <AvatarFallback>{userInitials}</AvatarFallback>
+        <SidebarFooter className="p-2.5 group-data-[collapsible=icon]:px-2">
+          <div className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center">
+            <Avatar className="h-8 w-8 shrink-0">
+              <AvatarFallback className="text-xs font-bold">{userInitials}</AvatarFallback>
             </Avatar>
             <div className="flex-1 overflow-hidden group-data-[collapsible=icon]:hidden">
-              <p className="truncate text-sm font-medium">{session.name || 'Usuário'}</p>
-              <p className="truncate text-xs text-sidebar-foreground/70">
+              <p className="truncate text-xs font-semibold">{session.name || 'Usuário'}</p>
+              <p className="truncate text-[11px] text-sidebar-foreground/70">
                 {session.email}
               </p>
             </div>
-            <Button onClick={handleLogout} variant="ghost" size="icon" className="h-8 w-8 group-data-[collapsible=icon]:hidden" title="Sair">
-              <LogOut className="h-4 w-4" />
+            <Button onClick={handleLogout} variant="ghost" size="icon" className="h-7 w-7 shrink-0 group-data-[collapsible=icon]:hidden" title="Sair">
+              <LogOut className="h-3.5 w-3.5" />
             </Button>
           </div>
         </SidebarFooter>
       </Sidebar>
-       <SidebarInset>
+      <SidebarInset className="min-w-0 overflow-x-hidden">
         {bannerElement}
         <Header />
         {children}

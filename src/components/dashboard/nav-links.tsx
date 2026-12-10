@@ -58,11 +58,19 @@ const links: LinkItem[] = [
 
 export function NavLinks() {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar(); // Usar o hook para controlar o menu mobile
+  const { setOpen, setOpenMobile } = useSidebar();
   const isMobile = useIsMobile();
 
+  const handleSelectModule = () => {
+    setOpenMobile(false);
+    setOpen(false);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+  };
+
   return (
-    <SidebarMenu>
+    <SidebarMenu className="gap-0.5">
       {links.map((link) => {
         const isActive = link.exact
           ? pathname === link.href
@@ -77,29 +85,29 @@ export function NavLinks() {
                     asChild
                     isActive={isActive}
                     tooltip={{ children: link.label }}
-                    onClick={() => setOpenMobile(false)}
+                    onClick={handleSelectModule}
                     className={
                       isActive
-                        ? "relative overflow-hidden rounded-xl border border-primary/45 bg-gradient-to-r from-primary/25 via-primary/15 to-sky-500/5 text-white font-semibold shadow-[0_0_20px_-4px_hsl(var(--primary)/0.65)] ring-1 ring-primary/30 transition-all duration-300 before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-primary before:shadow-[0_0_12px_hsl(var(--primary))]"
-                        : "rounded-xl border border-transparent text-sidebar-foreground/80 hover:text-white hover:bg-white/[0.06] hover:border-white/10 hover:translate-x-0.5 transition-all duration-200"
+                        ? "relative h-8 overflow-hidden rounded-lg border border-primary/45 bg-gradient-to-r from-primary/25 via-primary/15 to-sky-500/5 text-[13px] text-white font-semibold shadow-[0_0_18px_-4px_hsl(var(--primary)/0.65)] ring-1 ring-primary/30 transition-all duration-300 before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-primary before:shadow-[0_0_12px_hsl(var(--primary))] group-data-[collapsible=icon]:before:hidden group-data-[collapsible=icon]:justify-center"
+                        : "h-8 rounded-lg border border-transparent text-[13px] text-sidebar-foreground/80 hover:text-white hover:bg-white/[0.06] hover:border-white/10 hover:translate-x-0.5 group-data-[collapsible=icon]:hover:translate-x-0 group-data-[collapsible=icon]:justify-center transition-all duration-200"
                     }
                 >
                     <Link href={link.href}>
                     {link.isSpecial ? (
                         <div className="flex items-center gap-2 bg-gradient-to-r from-primary via-accent to-primary bg-clip-text text-transparent animate-gradient-x font-bold">
-                            <link.icon className="text-primary"/>
-                            <span>{link.label}</span>
+                            <link.icon className="h-4 w-4 shrink-0 text-primary"/>
+                            <span className="truncate group-data-[collapsible=icon]:hidden">{link.label}</span>
                         </div>
                     ) : (
                         <>
                             <link.icon
                               className={
                                 isActive
-                                  ? "text-primary drop-shadow-[0_0_8px_hsl(var(--primary)/0.85)] transition-transform duration-300 scale-110"
-                                  : "transition-colors duration-200"
+                                  ? "h-4 w-4 shrink-0 text-primary drop-shadow-[0_0_8px_hsl(var(--primary)/0.85)] transition-transform duration-300 scale-105"
+                                  : "h-4 w-4 shrink-0 transition-colors duration-200"
                               }
                             />
-                            <span>{link.label}</span>
+                            <span className="truncate group-data-[collapsible=icon]:hidden">{link.label}</span>
                         </>
                     )}
                     </Link>
