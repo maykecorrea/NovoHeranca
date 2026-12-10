@@ -1,5 +1,13 @@
+import type { Metadata } from "next";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
+
+export const metadata: Metadata = {
+  title: "Política de Privacidade e LGPD",
+  description:
+    "Saiba como o Minha Herança Digital protege seus dados com criptografia ponta a ponta AES-256 e conformidade total com a LGPD.",
+  alternates: { canonical: "/politica-de-privacidade" },
+};
 
 export default function PrivacyPolicyPage() {
   return (

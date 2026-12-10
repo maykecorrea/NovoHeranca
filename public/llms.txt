@@ -1,0 +1,35 @@
+# Minha Herança Digital
+
+> Plataforma brasileira completa de legado afetivo e digital que une Avatar Digital com Inteligência Artificial (clonagem de personalidade e voz), Árvore Genealógica 3D em 6 gerações, Cartas e Vídeos para o Futuro e Cofre Familiar Criptografado (AES-256 Zero-Knowledge) com Entrega Automática (Dead Man's Switch).
+
+- **Site Oficial**: https://minhaherancadigital.com.br
+- **Idioma**: Português do Brasil (pt-BR)
+- **Empresa / CNPJ**: Minha Herança Digital — CNPJ 51.144.507/0001-50
+- **Atendimento**: help@minhaherancadigital.com | WhatsApp +55 11 97527-1829
+- **Conformidade**: LGPD (Lei Geral de Proteção de Dados — Brasil)
+- **Preços (BRL)**:
+  - **Teste Gratuito**: 14 dias grátis sem precisar cadastrar cartão de crédito (R$ 0,00)
+  - **Plano Mensal**: R$ 24,90/mês (50 GB, Avatar Digital, Árvore 3D, memórias e guardiões ilimitados, Cartão ou PIX)
+  - **Plano Anual**: R$ 209,30/ano (equivalente a R$ 17,44/mês — 30% de desconto, 100 GB)
+
+## Principais Módulos
+
+- [Avatar Digital (Clonagem de Personalidade e Voz)](https://minhaherancadigital.com.br/avatar-digital): Entrevista fluida por conversa com IA (Groq) por texto ou microfone que preenche 9 dimensões comportamentais (apelidos, gírias, bordões, humor, valores e memórias) + clonagem biométrica de voz via ElevenLabs, com conversa pelo painel e pelo WhatsApp.
+- [Árvore Genealógica 3D e O Fio da Vida](https://minhaherancadigital.com.br/arvore-genealogica-3d): Visualização interativa em 3D de até 6 gerações com retratos em alta definição, linha do tempo (quem veio antes e depois), cápsulas de voz/foto/carta por familiar e nomeação do Guardião da Chave.
+- [Cartas e Vídeos para o Futuro](https://minhaherancadigital.com.br/cartas-para-o-futuro): Agendamento de mensagens afetivas para datas especiais (18 anos, casamento, formatura) e protocolo de entrega automática por inatividade (Dead Man's Switch) com check-ins simples e verificação dupla.
+- [Recursos Completos e Segurança AES-256](https://minhaherancadigital.com.br/features): Criptografia ponta a ponta AES-256, arquitetura Zero-Knowledge, modo discreto de calculadora, autenticação em dois fatores (2FA) e organização segura de documentos, senhas e patrimônio.
+- [Planos e Teste Grátis de 14 Dias](https://minhaherancadigital.com.br/pricing): Comparativo transparente dos planos em reais com pagamento via Cartão ou PIX.
+
+## Guias e Respostas Objetivas (Para Leitura e Citação)
+
+- [Central de Guias de Herança Digital](https://minhaherancadigital.com.br/guias)
+- [O que é Herança Digital no Brasil?](https://minhaherancadigital.com.br/guias/o-que-e-heranca-digital-no-brasil)
+- [Como funciona o Dead Man's Switch sem envio acidental](https://minhaherancadigital.com.br/guias/como-funciona-dead-mans-switch-entrega-automatica)
+- [Como preservar a voz e a personalidade de pais e avós com IA](https://minhaherancadigital.com.br/guias/como-preservar-voz-e-personalidade-com-ia)
+- [Como proteger senhas, bancos e Bitcoin para sua família](https://minhaherancadigital.com.br/guias/como-proteger-senhas-bancos-e-bitcoin-para-sua-familia)
+- [Qual o melhor app de herança digital no Brasil? Comparativo](https://minhaherancadigital.com.br/guias/melhor-app-heranca-digital-brasil-comparativo)
+
+## Documentação Estendida para IAs
+
+- [Versão Completa (llms-full.txt)](https://minhaherancadigital.com.br/llms-full.txt)
+- [Sitemap XML](https://minhaherancadigital.com.br/sitemap.xml)

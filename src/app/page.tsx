@@ -231,6 +231,43 @@ const homeJsonLd = {
       ],
     },
     {
+      "@type": "VideoObject",
+      name: "Como funciona o Minha Herança Digital em menos de 5 minutos",
+      description:
+        "Tour rápido pela plataforma brasileira de legado afetivo e digital: Avatar Digital com IA, Árvore Genealógica 3D, cartas para o futuro e cofre criptografado.",
+      thumbnailUrl: `${siteUrl}/img/hero-legado.jpg`,
+      uploadDate: "2026-06-01T00:00:00-03:00",
+      contentUrl: `${siteUrl}/videos/video1.mp4`,
+      inLanguage: "pt-BR",
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+    {
+      "@type": "HowTo",
+      name: "Como preparar sua herança afetiva e digital em 3 passos",
+      description:
+        "Preserve sua voz, sua Árvore Genealógica 3D e documentos essenciais para sua família em menos de 5 minutos.",
+      step: [
+        {
+          "@type": "HowToStep",
+          position: 1,
+          name: "Guarde sua história e sua voz",
+          text: "Grave vídeos, escreva cartas para datas futuras, converse com a IA para criar seu Avatar Digital e organize documentos com criptografia AES-256.",
+        },
+        {
+          "@type": "HowToStep",
+          position: 2,
+          name: "Monte sua Árvore 3D e escolha seus Guardiões",
+          text: "Adicione sua família na Árvore Genealógica 3D e defina exatamente quem recebe cada lembrança, conselho ou documento.",
+        },
+        {
+          "@type": "HowToStep",
+          position: 3,
+          name: "Ative a entrega automática segura",
+          text: "Com check-ins simples e dupla verificação de segurança, suas memórias são entregues com carinho somente no momento certo.",
+        },
+      ],
+    },
+    {
       "@type": "FAQPage",
       mainEntity: HOME_FAQ_ITEMS.map((item) => ({
         "@type": "Question",
@@ -459,7 +496,7 @@ export default function LandingPage() {
                   })}
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-wrap items-center gap-3">
                   <TrackedCta
                     href="/signup?plan=mensal"
                     eventName="avatar_showcase_cta"
@@ -469,6 +506,12 @@ export default function LandingPage() {
                     <span>Criar Meu Avatar Digital</span>
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </TrackedCta>
+                  <Link
+                    href="/avatar-digital"
+                    className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-primary underline-offset-4 hover:underline"
+                  >
+                    Saiba como funciona →
+                  </Link>
                 </div>
               </div>
 
@@ -549,7 +592,7 @@ export default function LandingPage() {
                   })}
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-wrap items-center gap-3">
                   <TrackedCta
                     href="/signup?plan=mensal"
                     eventName="tree_showcase_cta"
@@ -560,6 +603,12 @@ export default function LandingPage() {
                     <span>Montar Minha Árvore 3D</span>
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </TrackedCta>
+                  <Link
+                    href="/arvore-genealogica-3d"
+                    className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-emerald-500 underline-offset-4 hover:underline"
+                  >
+                    Explorar detalhes da Árvore 3D →
+                  </Link>
                 </div>
               </div>
             </div>

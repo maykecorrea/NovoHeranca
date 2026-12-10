@@ -49,25 +49,32 @@ export function LandingHeader() {
   const navLinks = (
     <>
       <Link
-        href="/#avatar-digital"
+        href="/avatar-digital"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
         Avatar Digital
       </Link>
       <Link
-        href="/#arvore-genealogica"
+        href="/arvore-genealogica-3d"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
         Árvore 3D
       </Link>
       <Link
-        href="/features"
+        href="/cartas-para-o-futuro"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Recursos
+        Cartas Futuras
+      </Link>
+      <Link
+        href="/guias"
+        className={navLinkClass}
+        onClick={() => setIsMobileMenuOpen(false)}
+      >
+        Guias
       </Link>
       <Link
         href="/pricing"
@@ -75,13 +82,6 @@ export function LandingHeader() {
         onClick={() => setIsMobileMenuOpen(false)}
       >
         Planos
-      </Link>
-      <Link
-        href="/#duvidas"
-        className={navLinkClass}
-        onClick={() => setIsMobileMenuOpen(false)}
-      >
-        Dúvidas
       </Link>
       <Dialog>
         <DialogTrigger asChild>

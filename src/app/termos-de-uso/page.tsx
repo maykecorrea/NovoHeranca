@@ -1,5 +1,13 @@
+import type { Metadata } from "next";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
+
+export const metadata: Metadata = {
+  title: "Termos de Uso",
+  description:
+    "Termos de Uso da plataforma Minha Herança Digital — regras de utilização, segurança, assinatura e entrega automática de legado.",
+  alternates: { canonical: "/termos-de-uso" },
+};
 
 export default function TermsOfUsePage() {
   return (

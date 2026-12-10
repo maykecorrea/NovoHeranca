@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Playfair_Display, Caveat } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
@@ -6,6 +7,28 @@ import { SessionProvider } from "@/context/session-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ChatAssistant } from "@/components/chatbot/chat-assistant";
 import Script from "next/script";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-playfair",
+  display: "swap",
+});
+
+const caveat = Caveat({
+  subsets: ["latin"],
+  weight: ["700"],
+  variable: "--font-caveat",
+  display: "swap",
+});
 
 const siteUrl = (
   process.env.NEXT_PUBLIC_BASE_URL || "https://minhaherancadigital.com.br"
@@ -136,7 +159,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html
+      lang="pt-BR"
+      suppressHydrationWarning
+      className={cn(inter.variable, playfair.variable, caveat.variable)}
+    >
       <head>
         {/* Google Tag Manager */}
         <Script id="google-tag-manager" strategy="afterInteractive">
@@ -150,15 +177,11 @@ export default function RootLayout({
         </Script>
         {/* End Google Tag Manager */}
 
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,500;0,700;1,500;1,700&display=swap"
-          rel="stylesheet"
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="Minha Herança Digital — Resumo Estruturado para IAs (LLMs)"
         />
         <script
           type="application/ld+json"
