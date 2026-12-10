@@ -12,6 +12,7 @@ import {
 } from "@/components/landing/home-interactive-showcases";
 import { cn } from "@/lib/utils";
 import { useHomeLocale } from "@/context/home-locale-context";
+import { BetaBadge } from "@/components/ui/beta-badge";
 import {
   Card,
   CardContent,
@@ -210,9 +211,10 @@ export function HomePageContent() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* Left Copy */}
               <div className="lg:col-span-5 space-y-6">
-                <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/25 px-3.5 py-1 text-xs font-semibold text-primary">
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-primary/10 border border-primary/25 px-3.5 py-1 text-xs font-semibold text-primary">
                   <Sparkles className="w-3.5 h-3.5" />
-                  {t.avatarSection.badge}
+                  <span>{t.avatarSection.badge}</span>
+                  <BetaBadge size="xs" />
                 </div>
 
                 <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
@@ -287,9 +289,10 @@ export function HomePageContent() {
 
               {/* Right Copy */}
               <div className="lg:col-span-5 order-1 lg:order-2 space-y-6">
-                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-1 text-xs font-semibold text-emerald-500">
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-1 text-xs font-semibold text-emerald-500">
                   <TreePine className="w-3.5 h-3.5" />
-                  {t.treeSection.badge}
+                  <span>{t.treeSection.badge}</span>
+                  <BetaBadge size="xs" />
                 </div>
 
                 <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">

@@ -18,6 +18,7 @@ import { cn, getCheckInStatus } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { handleUserCheckIn, resendVerificationEmail } from "@/lib/actions";
 import { ref } from "firebase/database";
+import { BetaBadge } from "@/components/ui/beta-badge";
 
 function formatStorage(bytes: number, limitInGB: number): string {
     if (bytes === 0) return `0 GB / ${limitInGB} GB`;
@@ -251,13 +252,19 @@ export default function DashboardPage() {
 
         {/* Módulos Integrados do Legado Digital */}
         <div className="space-y-3">
-          <h2 className="text-lg font-bold tracking-tight">Legado Interativo & Família</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight">Legado Interativo & Família</h2>
+            <BetaBadge size="xs" />
+          </div>
           <div className="grid gap-4 md:grid-cols-3">
             <Card className="card-glow hover:border-primary/60 transition-all">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Bot className="h-5 w-5 text-primary" />
-                  Avatar Digital (Clone)
+                <CardTitle className="text-base flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Bot className="h-5 w-5 text-primary shrink-0" />
+                    <span className="truncate">Avatar Digital (Clone)</span>
+                  </span>
+                  <BetaBadge size="xs" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -277,9 +284,12 @@ export default function DashboardPage() {
 
             <Card className="card-glow hover:border-primary/60 transition-all">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <TreePine className="h-5 w-5 text-emerald-500" />
-                  Árvore Genealógica 3D
+                <CardTitle className="text-base flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <TreePine className="h-5 w-5 text-emerald-500 shrink-0" />
+                    <span className="truncate">Árvore Genealógica 3D</span>
+                  </span>
+                  <BetaBadge size="xs" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -299,9 +309,12 @@ export default function DashboardPage() {
 
             <Card className="card-glow hover:border-primary/60 transition-all">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <HeartHandshake className="h-5 w-5 text-amber-500" />
-                  Círculo Familiar & Guardião
+                <CardTitle className="text-base flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <HeartHandshake className="h-5 w-5 text-amber-500 shrink-0" />
+                    <span className="truncate">Círculo Familiar & Guardião</span>
+                  </span>
+                  <BetaBadge size="xs" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
