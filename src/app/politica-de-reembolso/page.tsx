@@ -1,6 +1,13 @@
-
+import type { Metadata } from "next";
 import { LandingHeader } from "@/components/landing/header";
 import { LandingFooter } from "@/components/landing/footer";
+
+export const metadata: Metadata = {
+  title: "Política de Reembolso e Cancelamento",
+  description:
+    "Regras transparentes de teste grátis de 14 dias, cancelamento sem fidelidade e reembolso no Minha Herança Digital.",
+  alternates: { canonical: "/politica-de-reembolso" },
+};
 
 export default function RefundPolicyPage() {
   return (
