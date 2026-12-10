@@ -323,7 +323,74 @@ function buildPBRTextures() {
   foliageAlbedo.colorSpace = THREE.SRGBColorSpace;
   const foliageBump = wrapRepeat(new THREE.CanvasTexture(folBumpCanvas), 1.5, 1.5);
 
-  return { bokehTex, barkAlbedo, barkBump, mossAlbedo, foliageAlbedo, foliageBump };
+  // 5. Feathered Botanical Oak Leaf Sprig Cluster (alpha-cutout for painterly outer canopy silhouette)
+  const sprigCanvas = document.createElement('canvas');
+  sprigCanvas.width = 512;
+  sprigCanvas.height = 512;
+  const sCtx = sprigCanvas.getContext('2d')!;
+  sCtx.clearRect(0, 0, 512, 512);
+
+  const sprigPalette = [
+    '#2f5224',
+    '#3e6b2c',
+    '#4f7d32',
+    '#66943c',
+    '#7da846',
+    '#9bb853',
+    '#c7b552',
+    '#dfb455',
+  ];
+  for (let i = 0; i < 28; i++) {
+    const ring = i < 10 ? 0.35 : 0.72;
+    const angle = (i / (i < 10 ? 10 : 18)) * Math.PI * 2 + (i % 3) * 0.22;
+    const dist = ring * (95 + ((i * 37) % 65));
+    const lx = 256 + Math.cos(angle) * dist;
+    const ly = 256 + Math.sin(angle) * dist;
+    const sz = 52 + (i % 5) * 10;
+    sCtx.save();
+    sCtx.translate(lx, ly);
+    sCtx.rotate(angle + Math.PI / 2 + Math.sin(i * 2.1) * 0.35);
+    const col = sprigPalette[(i + (lx < 260 && ly < 260 ? 3 : 0)) % sprigPalette.length];
+    sCtx.fillStyle = col;
+    drawOakLeaf(sCtx, sz);
+    // Subtle sunlit midrib vein
+    sCtx.strokeStyle = 'rgba(255, 240, 185, 0.24)';
+    sCtx.lineWidth = 2;
+    sCtx.beginPath();
+    sCtx.moveTo(0, sz * 0.75);
+    sCtx.lineTo(0, -sz * 0.75);
+    sCtx.stroke();
+    sCtx.restore();
+  }
+  const leafSprigTex = new THREE.CanvasTexture(sprigCanvas);
+  leafSprigTex.colorSpace = THREE.SRGBColorSpace;
+  leafSprigTex.anisotropy = 4;
+
+  // 6. Soft Sunlit Meadow Ground Contact Shadow (replaces artificial floating cylinder mound)
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 512;
+  shadowCanvas.height = 512;
+  const shCtx = shadowCanvas.getContext('2d')!;
+  shCtx.clearRect(0, 0, 512, 512);
+  const shGrad = shCtx.createRadialGradient(256, 256, 24, 256, 256, 248);
+  shGrad.addColorStop(0, 'rgba(28, 42, 16, 0.68)');
+  shGrad.addColorStop(0.32, 'rgba(34, 52, 20, 0.48)');
+  shGrad.addColorStop(0.65, 'rgba(42, 64, 24, 0.18)');
+  shGrad.addColorStop(1, 'rgba(42, 64, 24, 0)');
+  shCtx.fillStyle = shGrad;
+  shCtx.fillRect(0, 0, 512, 512);
+  const groundShadowTex = new THREE.CanvasTexture(shadowCanvas);
+
+  return {
+    bokehTex,
+    barkAlbedo,
+    barkBump,
+    mossAlbedo,
+    foliageAlbedo,
+    foliageBump,
+    leafSprigTex,
+    groundShadowTex,
+  };
 }
 
 function buildSculptedBranchGeometry(
@@ -729,14 +796,15 @@ export function GenealogicalTree3D({
   }, [searchQuery, activeFamily]);
 
   const computeTreeCameraFrame = useCallback((aspectRatio: number) => {
-    const safeAspect = Math.max(aspectRatio || 1.6, 0.72);
+    const safeAspect = Math.max(aspectRatio || 1.6, 0.78);
     const vFovRad = THREE.MathUtils.degToRad(40);
     const tanHalfV = Math.tan(vFovRad / 2);
-    // Fit entire tree (mound y=-0.7 to crown y=48.5) plus clean breathing room for the sleek top bar
-    const fitHeightZ = 59.5 / (2 * tanHalfV);
-    const fitWidthZ = 66.0 / (2 * tanHalfV * safeAspect);
+    // Align tree base (y=0) squarely on the sunlit central park meadow (~19% from bottom, just behind the stone path)
+    // while keeping the full oak crown framed cleanly inside the golden-hour sky between the side trees
+    const fitHeightZ = 69.5 / (2 * tanHalfV);
+    const fitWidthZ = 82.0 / (2 * tanHalfV * safeAspect);
     return {
-      targetY: 25.4,
+      targetY: 21.8,
       camZ: Math.max(fitHeightZ, fitWidthZ),
     };
   }, []);
@@ -827,7 +895,8 @@ export function GenealogicalTree3D({
     const aspect = width / height || 1.55;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x09131f, 145, 310);
+    // Subtle warm golden-hour atmospheric distance haze matching the park horizon
+    scene.fog = new THREE.Fog(0xf0d2a4, 185, 390);
     sceneRef.current = scene;
 
     const { targetY: initialCamY, camZ: initialCamZ } = computeTreeCameraFrame(aspect);
@@ -840,17 +909,17 @@ export function GenealogicalTree3D({
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.06;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Subtle studio IBL so bark, leaves, and golden acorns keep natural contrast without washing out
+    // Subtle soft IBL environment so painted bark, foliage, and golden acorns catch warm daylight
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     if ('environmentIntensity' in scene) {
-      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.24;
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.28;
     }
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -860,140 +929,193 @@ export function GenealogicalTree3D({
     controls.minDistance = 3.5;
     controls.minAzimuthAngle = -0.22;
     controls.maxAzimuthAngle = 0.22;
-    controls.minPolarAngle = Math.PI / 2 - 0.18;
-    controls.maxPolarAngle = Math.PI / 2 + 0.18;
+    controls.minPolarAngle = Math.PI / 2 - 0.14;
+    controls.maxPolarAngle = Math.PI / 2 + 0.14;
     controls.target.set(0, initialCamY, 0);
     controls.autoRotate = false;
     controls.enablePan = true;
     controls.enableZoom = true;
     controlsRef.current = controls;
 
-    // Sculpted Editorial Golden-Hour Lighting (rich 3D volume, zero neon washout)
-    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.22));
-    scene.add(new THREE.HemisphereLight(0xfef3c7, 0x102419, 0.95));
+    // Golden-Hour Park Lighting (matched to the upper-left sunset sun in /img/tree-park-bg.jpg)
+    scene.add(new THREE.AmbientLight(0xfff4de, 0.32));
+    scene.add(new THREE.HemisphereLight(0xfff1cc, 0x4f6d31, 1.25));
 
-    const keySun = new THREE.DirectionalLight(0xfff1d6, 1.95);
-    keySun.position.set(26, 38, 30);
+    // Primary sunset sun streaming from upper-left
+    const keySun = new THREE.DirectionalLight(0xffe4b0, 2.35);
+    keySun.position.set(-34, 36, 26);
     scene.add(keySun);
 
-    const fillSun = new THREE.DirectionalLight(0x93c5fd, 0.55);
-    fillSun.position.set(-28, 18, 22);
+    // Soft cool sky fill on the opposite (right) shadow side for natural painterly depth
+    const fillSun = new THREE.DirectionalLight(0xd6e6ff, 0.72);
+    fillSun.position.set(30, 24, 22);
     scene.add(fillSun);
 
-    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 1.85, 58, 0.7);
-    goldenCanopyLight.position.set(0, 18.5, 7.5);
-    scene.add(goldenCanopyLight);
-
-    const heartCoreLight = new THREE.PointLight(0xf59e0b, 1.65, 44, 0.7);
-    heartCoreLight.position.set(0, 7.5, 6.0);
-    scene.add(heartCoreLight);
-
-    const foliageBacklight = new THREE.DirectionalLight(0x6ee7b7, 1.15);
-    foliageBacklight.position.set(-10, 40, -30);
+    // Warm golden backlight rim along the sunlit left crown edges
+    const foliageBacklight = new THREE.DirectionalLight(0xffcf77, 1.55);
+    foliageBacklight.position.set(-26, 30, -28);
     scene.add(foliageBacklight);
 
-    // Build Procedural Oak Tree
+    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 1.7, 58, 0.7);
+    goldenCanopyLight.position.set(-4, 20.0, 7.5);
+    scene.add(goldenCanopyLight);
+
+    const heartCoreLight = new THREE.PointLight(0xf59e0b, 1.45, 44, 0.7);
+    heartCoreLight.position.set(-2, 8.0, 6.0);
+    scene.add(heartCoreLight);
+
+    // Build Procedural Oak Tree with instant canvas fallback + crisp 1K painterly PBR textures
     const pbr = buildPBRTextures();
     const treeGroup = new THREE.Group();
 
     const barkMat = new THREE.MeshStandardMaterial({
       map: pbr.barkAlbedo,
       bumpMap: pbr.barkBump,
-      bumpScale: 0.24,
-      color: 0xa47148,
-      roughness: 0.84,
-      metalness: 0.04,
-      emissive: 0x1a0d05,
+      bumpScale: 0.28,
+      color: 0xd4a47b,
+      roughness: 0.86,
+      metalness: 0.02,
+      emissive: 0x221206,
       emissiveIntensity: 0.14,
       side: THREE.DoubleSide,
     });
     const sunlitFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.16,
-      color: 0x4ea36a,
-      roughness: 0.72,
+      bumpScale: 0.2,
+      color: 0xb4ce76,
+      roughness: 0.74,
       metalness: 0.02,
-      emissive: 0x071e12,
-      emissiveIntensity: 0.07,
+      emissive: 0x1a280a,
+      emissiveIntensity: 0.08,
     });
     const deepFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.14,
-      color: 0x2a6b48,
+      bumpScale: 0.18,
+      color: 0x5d8442,
       roughness: 0.86,
       metalness: 0.02,
-      emissive: 0x04140c,
-      emissiveIntensity: 0.06,
+      emissive: 0x0e1c0a,
+      emissiveIntensity: 0.07,
     });
     const oliveFoliageMat = new THREE.MeshStandardMaterial({
       map: pbr.foliageAlbedo,
       bumpMap: pbr.foliageBump,
-      bumpScale: 0.14,
-      color: 0x6ea858,
-      roughness: 0.68,
-      metalness: 0.03,
-      emissive: 0x0c1e0a,
-      emissiveIntensity: 0.06,
+      bumpScale: 0.18,
+      color: 0xd6d27a,
+      roughness: 0.7,
+      metalness: 0.02,
+      emissive: 0x242609,
+      emissiveIntensity: 0.09,
     });
     const goldenAcornMat = new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
-      roughness: 0.22,
-      metalness: 0.86,
+      roughness: 0.24,
+      metalness: 0.78,
       emissive: 0xd97706,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.5,
     });
-    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.82, metalness: 0.06 });
-    const runeStoneMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      roughness: 0.88,
-      metalness: 0.08,
-      emissive: 0x0f172a,
-      emissiveIntensity: 0.16,
-      bumpMap: pbr.barkBump,
-      bumpScale: 0.08,
+    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.84, metalness: 0.04 });
+
+    // Upgrade bark & foliage materials with our custom 1K painterly PBR textures matching the park art style
+    const texLoader = new THREE.TextureLoader();
+    const loadedExternalTextures: THREE.Texture[] = [];
+    const applyLoadedTex = (
+      url: string,
+      rx: number,
+      ry: number,
+      isSRGB: boolean,
+      onReady: (t: THREE.Texture) => void
+    ) => {
+      texLoader.load(
+        url,
+        (t) => {
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(rx, ry);
+          t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
+          t.needsUpdate = true;
+          loadedExternalTextures.push(t);
+          onReady(t);
+        },
+        undefined,
+        () => {}
+      );
+    };
+
+    applyLoadedTex('/textures/oak-bark-albedo.jpg', 1.2, 2.8, true, (t) => {
+      barkMat.map = t;
+      barkMat.color.setHex(0xe8ccb0);
+      barkMat.needsUpdate = true;
+    });
+    applyLoadedTex('/textures/oak-bark-bump.jpg', 1.2, 2.8, false, (t) => {
+      barkMat.bumpMap = t;
+      barkMat.needsUpdate = true;
+    });
+    applyLoadedTex('/textures/oak-foliage-albedo.jpg', 1.8, 1.8, true, (t) => {
+      sunlitFoliageMat.map = t;
+      sunlitFoliageMat.color.setHex(0xcae08f);
+      sunlitFoliageMat.needsUpdate = true;
+      deepFoliageMat.map = t;
+      deepFoliageMat.color.setHex(0x769954);
+      deepFoliageMat.needsUpdate = true;
+      oliveFoliageMat.map = t;
+      oliveFoliageMat.color.setHex(0xebd98d);
+      oliveFoliageMat.needsUpdate = true;
+    });
+    applyLoadedTex('/textures/oak-foliage-bump.jpg', 1.8, 1.8, false, (t) => {
+      sunlitFoliageMat.bumpMap = t;
+      deepFoliageMat.bumpMap = t;
+      oliveFoliageMat.bumpMap = t;
+      sunlitFoliageMat.needsUpdate = true;
+      deepFoliageMat.needsUpdate = true;
+      oliveFoliageMat.needsUpdate = true;
     });
 
-    // Sanctuary mound
-    const moundGeo = new THREE.CylinderGeometry(8.5, 11.5, 0.65, 48, 2);
-    const moundMat = new THREE.MeshStandardMaterial({
-      map: pbr.mossAlbedo,
-      bumpMap: pbr.barkBump,
-      bumpScale: 0.14,
-      color: 0x417a54,
-      roughness: 0.92,
-      metalness: 0.03,
-      emissive: 0x06190e,
-      emissiveIntensity: 0.08,
+    // Soft Sunlit Meadow Ground Contact Shadow (casts gently to lower-right away from upper-left sun)
+    const groundShadowGeo = new THREE.PlaneGeometry(34, 15);
+    const groundShadowMat = new THREE.MeshBasicMaterial({
+      map: pbr.groundShadowTex,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const moundMesh = new THREE.Mesh(moundGeo, moundMat);
-    moundMesh.position.y = -0.32;
-    treeGroup.add(moundMesh);
+    const groundShadowMesh = new THREE.Mesh(groundShadowGeo, groundShadowMat);
+    groundShadowMesh.rotation.x = -Math.PI / 2;
+    groundShadowMesh.position.set(2.8, -0.3, -0.4);
+    treeGroup.add(groundShadowMesh);
 
-    for (let s = 0; s < 6; s++) {
-      const sAngle = (s / 6) * Math.PI * 2 + 0.3;
-      const stoneMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), runeStoneMat);
-      stoneMesh.position.set(Math.cos(sAngle) * 7.8, 0.15, Math.sin(sAngle) * 3.5);
-      stoneMesh.scale.set(1.0, 0.65, 0.85);
-      stoneMesh.rotation.set(0.2, sAngle, 0.15);
-      treeGroup.add(stoneMesh);
-    }
+    // Subtle secondary dark root-anchor shadow directly under trunk base
+    const coreShadowGeo = new THREE.PlaneGeometry(16, 7.5);
+    const coreShadowMat = new THREE.MeshBasicMaterial({
+      map: pbr.groundShadowTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const coreShadowMesh = new THREE.Mesh(coreShadowGeo, coreShadowMat);
+    coreShadowMesh.rotation.x = -Math.PI / 2;
+    coreShadowMesh.position.set(0.5, -0.26, -0.2);
+    treeGroup.add(coreShadowMesh);
 
-    // Roots
+    // Roots flaring smoothly into the sunlit meadow grass
     const rootPoints: number[][][] = [
-      [[-0.4, 1.8, 0], [-2.2, 0.8, 0.4], [-5.0, 0.25, 0.8], [-8.2, -0.25, 1.2]],
-      [[-0.6, 1.5, 0.4], [-2.0, 0.65, 1.6], [-4.2, 0.15, 2.4], [-6.5, -0.25, 2.8]],
-      [[-0.5, 1.6, -0.4], [-2.6, 0.7, -1.2], [-5.5, 0.2, -1.8], [-8.0, -0.25, -2.2]],
-      [[-0.3, 1.2, 0.6], [-1.4, 0.45, 1.8], [-3.2, 0.05, 2.6]],
-      [[0.4, 1.8, 0], [2.2, 0.8, 0.4], [5.0, 0.25, 0.8], [8.2, -0.25, 1.2]],
-      [[0.6, 1.5, 0.4], [2.0, 0.65, 1.6], [4.2, 0.15, 2.4], [6.5, -0.25, 2.8]],
-      [[0.5, 1.6, -0.4], [2.6, 0.7, -1.2], [5.5, 0.2, -1.8], [8.0, -0.25, -2.2]],
-      [[0.3, 1.2, 0.6], [1.4, 0.45, 1.8], [3.2, 0.05, 2.6]],
+      [[-0.4, 2.2, -0.2], [-2.2, 0.9, 0.3], [-5.0, 0.15, 0.7], [-8.0, -0.35, 1.0]],
+      [[-0.6, 1.8, 0.3], [-2.0, 0.7, 1.4], [-4.2, 0.08, 2.2], [-6.2, -0.32, 2.6]],
+      [[-0.5, 1.9, -0.5], [-2.6, 0.75, -1.2], [-5.4, 0.12, -1.8], [-7.8, -0.32, -2.1]],
+      [[-0.3, 1.4, 0.5], [-1.4, 0.45, 1.7], [-3.1, -0.1, 2.4]],
+      [[0.4, 2.2, -0.2], [2.2, 0.9, 0.3], [5.0, 0.15, 0.7], [8.0, -0.35, 1.0]],
+      [[0.6, 1.8, 0.3], [2.0, 0.7, 1.4], [4.2, 0.08, 2.2], [6.2, -0.32, 2.6]],
+      [[0.5, 1.9, -0.5], [2.6, 0.75, -1.2], [5.4, 0.12, -1.8], [7.8, -0.32, -2.1]],
+      [[0.3, 1.4, 0.5], [1.4, 0.45, 1.7], [3.1, -0.1, 2.4]],
     ];
     rootPoints.forEach((pts) => {
       const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-      treeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, 0.52, 0.08, 20, 12, 0.08), barkMat));
+      treeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, 0.58, 0.07, 20, 12, 0.08), barkMat));
     });
 
     const livingTreeGroup = new THREE.Group();
@@ -1001,27 +1123,27 @@ export function GenealogicalTree3D({
 
     // Master trunk & scaffold pillars
     const trunkCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.25, -0.55),
-      new THREE.Vector3(-0.15, 2.8, -0.7),
-      new THREE.Vector3(0.2, 6.5, -0.85),
-      new THREE.Vector3(-0.1, 11.5, -0.95),
+      new THREE.Vector3(0, -0.35, -0.55),
+      new THREE.Vector3(-0.18, 2.8, -0.7),
+      new THREE.Vector3(0.22, 6.8, -0.85),
+      new THREE.Vector3(-0.12, 11.8, -0.95),
       new THREE.Vector3(0.15, 18.0, -1.0),
       new THREE.Vector3(-0.1, 26.0, -1.02),
       new THREE.Vector3(0.05, 33.5, -1.05),
       new THREE.Vector3(0, 39.5, -1.08),
     ]);
-    const trunkMesh = new THREE.Mesh(buildSculptedBranchGeometry(trunkCurve, 1.65, 0.28, 40, 18, 0.08), barkMat);
+    const trunkMesh = new THREE.Mesh(buildSculptedBranchGeometry(trunkCurve, 1.8, 0.28, 40, 18, 0.08), barkMat);
     livingTreeGroup.add(trunkMesh);
 
     const boughSpecs: Array<{ pts: number[][]; r0: number; r1: number }> = [
-      { pts: [[-0.1, 1.8, -0.65], [-0.35, 3.8, -0.75], [-1.6, 6.2, -0.85], [-4.5, 9.5, -0.95], [-8.5, 13.0, -1.0], [-13.5, 16.5, -1.05]], r0: 1.05, r1: 0.24 },
-      { pts: [[0.1, 1.8, -0.65], [0.35, 3.8, -0.75], [1.6, 6.2, -0.85], [4.5, 9.5, -0.95], [8.5, 13.0, -1.0], [13.5, 16.5, -1.05]], r0: 1.05, r1: 0.24 },
-      { pts: [[-0.15, 2.8, -0.35], [-0.6, 4.2, -0.45], [-2.8, 5.2, -0.55], [-8.5, 6.4, -0.68], [-15.5, 7.5, -0.78], [-22.0, 8.8, -0.85]], r0: 0.5, r1: 0.08 },
-      { pts: [[0.15, 2.8, -0.35], [0.6, 4.2, -0.45], [2.8, 5.2, -0.55], [8.5, 6.4, -0.68], [15.5, 7.5, -0.78], [22.0, 8.8, -0.85]], r0: 0.5, r1: 0.08 },
-      { pts: [[-4.5, 9.5, -0.68], [-6.8, 11.2, -0.75], [-13.0, 13.0, -0.82], [-19.5, 14.8, -0.88], [-25.0, 16.5, -0.94]], r0: 0.42, r1: 0.07 },
-      { pts: [[4.5, 9.5, -0.68], [6.8, 11.2, -0.75], [13.0, 13.0, -0.82], [19.5, 14.8, -0.88], [25.0, 16.5, -0.94]], r0: 0.42, r1: 0.07 },
-      { pts: [[-8.5, 13.0, -0.8], [-11.5, 15.2, -0.85], [-17.0, 17.5, -0.9], [-23.5, 20.0, -0.96]], r0: 0.36, r1: 0.06 },
-      { pts: [[8.5, 13.0, -0.8], [11.5, 15.2, -0.85], [17.0, 17.5, -0.9], [23.5, 20.0, -0.96]], r0: 0.36, r1: 0.06 },
+      { pts: [[-0.1, 2.4, -0.65], [-0.4, 4.4, -0.75], [-1.8, 6.8, -0.85], [-4.8, 9.8, -0.95], [-8.8, 13.2, -1.0], [-13.8, 16.8, -1.05]], r0: 1.08, r1: 0.24 },
+      { pts: [[0.1, 2.4, -0.65], [0.4, 4.4, -0.75], [1.8, 6.8, -0.85], [4.8, 9.8, -0.95], [8.8, 13.2, -1.0], [13.8, 16.8, -1.05]], r0: 1.08, r1: 0.24 },
+      { pts: [[-0.15, 3.6, -0.35], [-0.8, 5.0, -0.45], [-3.2, 6.4, -0.55], [-8.8, 7.6, -0.68], [-15.8, 8.6, -0.78], [-22.0, 9.6, -0.85]], r0: 0.52, r1: 0.09 },
+      { pts: [[0.15, 3.6, -0.35], [0.8, 5.0, -0.45], [3.2, 6.4, -0.55], [8.8, 7.6, -0.68], [15.8, 8.6, -0.78], [22.0, 9.6, -0.85]], r0: 0.52, r1: 0.09 },
+      { pts: [[-4.8, 9.8, -0.68], [-7.0, 11.5, -0.75], [-13.2, 13.3, -0.82], [-19.5, 15.0, -0.88], [-25.0, 16.8, -0.94]], r0: 0.44, r1: 0.08 },
+      { pts: [[4.8, 9.8, -0.68], [7.0, 11.5, -0.75], [13.2, 13.3, -0.82], [19.5, 15.0, -0.88], [25.0, 16.8, -0.94]], r0: 0.44, r1: 0.08 },
+      { pts: [[-8.8, 13.2, -0.8], [-11.5, 15.4, -0.85], [-17.0, 17.6, -0.9], [-23.5, 20.2, -0.96]], r0: 0.36, r1: 0.06 },
+      { pts: [[8.8, 13.2, -0.8], [11.5, 15.4, -0.85], [17.0, 17.6, -0.9], [23.5, 20.2, -0.96]], r0: 0.36, r1: 0.06 },
       { pts: [[-0.05, 18.0, -0.82], [-0.8, 20.5, -0.85], [-5.0, 23.2, -0.9], [-12.5, 25.5, -0.94], [-20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
       { pts: [[0.05, 18.0, -0.82], [0.8, 20.5, -0.85], [5.0, 23.2, -0.9], [12.5, 25.5, -0.94], [20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
       { pts: [[-0.1, 23.5, -0.86], [-0.8, 26.0, -0.9], [-4.8, 29.0, -0.93], [-11.0, 32.8, -0.96]], r0: 0.25, r1: 0.04 },
@@ -1034,50 +1156,50 @@ export function GenealogicalTree3D({
       livingTreeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, spec.r0, spec.r1, 22, 10, 0.05), barkMat));
     });
 
-    // Multi-tier foliage canopy
+    // Multi-tier foliage canopy (warm sunlit left crown + deeper shaded right canopy matching park sun)
     const canopyGroup = new THREE.Group();
     canopyGroupRef.current = canopyGroup;
 
     const foliageDomes: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
-      { x: -20.5, y: 8.4, z: -1.1, r: 4.5, mat: oliveFoliageMat }, { x: 20.5, y: 8.4, z: -1.1, r: 4.5, mat: oliveFoliageMat },
-      { x: -13.5, y: 7.8, z: -1.25, r: 5.0, mat: deepFoliageMat }, { x: 13.5, y: 7.8, z: -1.25, r: 5.0, mat: deepFoliageMat },
-      { x: -6.8, y: 8.4, z: -1.45, r: 4.8, mat: sunlitFoliageMat }, { x: 6.8, y: 8.4, z: -1.45, r: 4.8, mat: sunlitFoliageMat },
+      { x: -20.5, y: 9.8, z: -1.1, r: 4.5, mat: oliveFoliageMat }, { x: 20.5, y: 9.8, z: -1.1, r: 4.5, mat: deepFoliageMat },
+      { x: -13.5, y: 9.4, z: -1.25, r: 5.0, mat: sunlitFoliageMat }, { x: 13.5, y: 9.4, z: -1.25, r: 5.0, mat: deepFoliageMat },
+      { x: -7.2, y: 10.2, z: -1.45, r: 4.6, mat: sunlitFoliageMat }, { x: 7.2, y: 10.2, z: -1.45, r: 4.6, mat: deepFoliageMat },
 
-      { x: -23.5, y: 12.2, z: -1.25, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 12.2, z: -1.25, r: 4.8, mat: oliveFoliageMat },
-      { x: -16, y: 11.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 11.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
-      { x: -8, y: 11.2, z: -1.25, r: 5.4, mat: deepFoliageMat }, { x: 8, y: 11.2, z: -1.25, r: 5.4, mat: deepFoliageMat },
-      { x: 0, y: 11.8, z: -1.55, r: 5.5, mat: deepFoliageMat },
+      { x: -23.5, y: 13.2, z: -1.25, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 13.2, z: -1.25, r: 4.8, mat: deepFoliageMat },
+      { x: -16, y: 12.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 12.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
+      { x: -8, y: 12.4, z: -1.25, r: 5.4, mat: sunlitFoliageMat }, { x: 8, y: 12.4, z: -1.25, r: 5.4, mat: deepFoliageMat },
+      { x: 0, y: 13.0, z: -1.55, r: 5.4, mat: deepFoliageMat },
 
-      { x: -25, y: 16.0, z: -1.3, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 16.0, z: -1.3, r: 5.0, mat: oliveFoliageMat },
-      { x: -17, y: 15.4, z: -1.05, r: 5.5, mat: sunlitFoliageMat }, { x: 17, y: 15.4, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
-      { x: -8.5, y: 15.2, z: -1.2, r: 5.6, mat: deepFoliageMat }, { x: 8.5, y: 15.2, z: -1.2, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 15.0, z: -1.35, r: 6.0, mat: deepFoliageMat },
+      { x: -25, y: 16.8, z: -1.3, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 16.8, z: -1.3, r: 5.0, mat: deepFoliageMat },
+      { x: -17, y: 16.2, z: -1.05, r: 5.5, mat: oliveFoliageMat }, { x: 17, y: 16.2, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
+      { x: -8.5, y: 16.0, z: -1.2, r: 5.6, mat: sunlitFoliageMat }, { x: 8.5, y: 16.0, z: -1.2, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 15.8, z: -1.35, r: 5.8, mat: deepFoliageMat },
 
-      { x: -24, y: 20.8, z: -1.2, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 20.8, z: -1.2, r: 4.8, mat: oliveFoliageMat },
-      { x: -15.5, y: 20.2, z: -0.95, r: 5.4, mat: sunlitFoliageMat }, { x: 15.5, y: 20.2, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
-      { x: -7, y: 19.6, z: -1.15, r: 5.6, mat: deepFoliageMat }, { x: 7, y: 19.6, z: -1.15, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 19.5, z: -1.0, r: 5.8, mat: sunlitFoliageMat },
+      { x: -24, y: 21.4, z: -1.2, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 21.4, z: -1.2, r: 4.8, mat: sunlitFoliageMat },
+      { x: -15.5, y: 20.8, z: -0.95, r: 5.4, mat: oliveFoliageMat }, { x: 15.5, y: 20.8, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
+      { x: -7, y: 20.2, z: -1.15, r: 5.6, mat: sunlitFoliageMat }, { x: 7, y: 20.2, z: -1.15, r: 5.6, mat: deepFoliageMat },
+      { x: 0, y: 20.1, z: -1.0, r: 5.8, mat: sunlitFoliageMat },
 
-      { x: -20, y: 25.2, z: -1.15, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.2, z: -1.15, r: 4.6, mat: oliveFoliageMat },
-      { x: -12, y: 24.7, z: -0.95, r: 5.2, mat: sunlitFoliageMat }, { x: 12, y: 24.7, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
-      { x: -5, y: 24.2, z: -1.15, r: 5.4, mat: deepFoliageMat }, { x: 5, y: 24.2, z: -1.15, r: 5.4, mat: deepFoliageMat },
-      { x: 0, y: 24.2, z: -1.1, r: 5.6, mat: deepFoliageMat },
+      { x: -20, y: 25.8, z: -1.15, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.8, z: -1.15, r: 4.6, mat: sunlitFoliageMat },
+      { x: -12, y: 25.2, z: -0.95, r: 5.2, mat: oliveFoliageMat }, { x: 12, y: 25.2, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
+      { x: -5, y: 24.8, z: -1.15, r: 5.4, mat: sunlitFoliageMat }, { x: 5, y: 24.8, z: -1.15, r: 5.4, mat: deepFoliageMat },
+      { x: 0, y: 24.8, z: -1.1, r: 5.6, mat: deepFoliageMat },
 
-      { x: -16, y: 30.5, z: -1.05, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 30.5, z: -1.05, r: 4.8, mat: oliveFoliageMat },
-      { x: -8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat }, { x: 8, y: 31.0, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 32.0, z: -0.85, r: 5.4, mat: sunlitFoliageMat },
+      { x: -16, y: 31.0, z: -1.05, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 31.0, z: -1.05, r: 4.8, mat: sunlitFoliageMat },
+      { x: -8, y: 31.4, z: -0.9, r: 5.2, mat: oliveFoliageMat }, { x: 8, y: 31.4, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 32.2, z: -0.85, r: 5.4, mat: sunlitFoliageMat },
 
-      { x: -12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat }, { x: 12, y: 36.2, z: -1.0, r: 5.0, mat: oliveFoliageMat },
-      { x: -5.5, y: 37.0, z: -0.92, r: 5.4, mat: sunlitFoliageMat }, { x: 5.5, y: 37.0, z: -0.92, r: 5.4, mat: sunlitFoliageMat },
-      { x: 0, y: 38.0, z: -1.05, r: 5.8, mat: deepFoliageMat },
+      { x: -12, y: 36.4, z: -1.0, r: 5.0, mat: oliveFoliageMat }, { x: 12, y: 36.4, z: -1.0, r: 5.0, mat: sunlitFoliageMat },
+      { x: -5.5, y: 37.2, z: -0.92, r: 5.4, mat: oliveFoliageMat }, { x: 5.5, y: 37.2, z: -0.92, r: 5.4, mat: sunlitFoliageMat },
+      { x: 0, y: 38.0, z: -1.05, r: 5.8, mat: sunlitFoliageMat },
 
-      { x: -8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat },
-      { x: -4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat }, { x: 4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 43.6, z: -0.85, r: 5.6, mat: sunlitFoliageMat },
+      { x: -8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.0, r: 4.8, mat: sunlitFoliageMat },
+      { x: -4.0, y: 42.6, z: -0.9, r: 5.2, mat: oliveFoliageMat }, { x: 4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
+      { x: 0, y: 43.6, z: -0.85, r: 5.6, mat: oliveFoliageMat },
     ];
 
     foliageDomes.forEach((d, idx) => {
-      const geo = new THREE.SphereGeometry(d.r, 26, 20);
+      const geo = new THREE.SphereGeometry(d.r, 24, 18);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const vx = p.getX(i);
@@ -1085,23 +1207,75 @@ export function GenealogicalTree3D({
         const vz = p.getZ(i);
         const wave =
           1.0 +
-          Math.sin(vx * 0.72 + idx * 1.3) * Math.cos(vy * 0.72 + vz * 0.65) * 0.1 +
-          Math.sin(vx * 1.9 + vy * 1.5) * Math.sin(vz * 1.9 + idx) * 0.045;
-        p.setXYZ(i, vx * wave, vy * wave * 0.9, vz * wave);
+          Math.sin(vx * 0.72 + idx * 1.3) * Math.cos(vy * 0.72 + vz * 0.65) * 0.12 +
+          Math.sin(vx * 1.9 + vy * 1.5) * Math.sin(vz * 1.9 + idx) * 0.055;
+        p.setXYZ(i, vx * wave, vy * wave * 0.88, vz * wave);
       }
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, d.mat);
-      const depthJitter = ((idx % 5) - 2) * 0.35;
+      const depthJitter = ((idx % 5) - 2) * 0.38;
       m.position.set(d.x, d.y, d.z - 0.95 + depthJitter);
       m.scale.set(1.06, 0.88, 0.56);
       canopyGroup.add(m);
     });
 
+    // Feathered Painterly Oak-Leaf Fronds (InstancedMesh) wrapping canopy edges so silhouette looks organic & leafy
+    const sprigGeo = new THREE.PlaneGeometry(5.8, 5.8);
+    const sprigMat = new THREE.MeshStandardMaterial({
+      map: pbr.leafSprigTex,
+      alphaTest: 0.34,
+      transparent: false,
+      roughness: 0.78,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+    const sprigsPerDome = 7;
+    const totalSprigs = foliageDomes.length * sprigsPerDome;
+    const sprigMesh = new THREE.InstancedMesh(sprigGeo, sprigMat, totalSprigs);
+    const dummy = new THREE.Object3D();
+    const instColor = new THREE.Color();
+    let sprigIdx = 0;
+
+    foliageDomes.forEach((d, dIdx) => {
+      for (let j = 0; j < sprigsPerDome; j++) {
+        const seed = dIdx * 13.7 + j * 4.3;
+        const theta = (j / sprigsPerDome) * Math.PI * 2 + (dIdx % 4) * 0.45;
+        const radial = d.r * (0.72 + ((dIdx + j) % 3) * 0.16);
+        const sx = d.x + Math.cos(theta) * radial * 1.04;
+        const sy = d.y + Math.sin(theta) * radial * 0.84;
+        const sz = d.z - 0.6 + Math.sin(seed) * 1.35;
+
+        dummy.position.set(sx, sy, sz);
+        dummy.rotation.set(
+          Math.sin(seed * 0.9) * 0.25,
+          Math.cos(seed * 1.1) * 0.32,
+          theta + Math.sin(seed) * 0.5
+        );
+        const scale = 0.72 + ((dIdx * 3 + j) % 5) * 0.12;
+        dummy.scale.set(scale, scale, 1);
+        dummy.updateMatrix();
+        sprigMesh.setMatrixAt(sprigIdx, dummy.matrix);
+
+        // Upper-left sun-facing fronds catch warm golden sunset light; lower-right fronds stay rich shaded forest green
+        const sunFactor = Math.max(0, Math.min(1, (-sx / 30 + (sy - 14) / 34) * 0.5 + 0.5));
+        instColor.setRGB(
+          0.56 + sunFactor * 0.44,
+          0.68 + sunFactor * 0.3,
+          0.38 + sunFactor * 0.16
+        );
+        sprigMesh.setColorAt(sprigIdx, instColor);
+        sprigIdx++;
+      }
+    });
+    sprigMesh.instanceMatrix.needsUpdate = true;
+    if (sprigMesh.instanceColor) sprigMesh.instanceColor.needsUpdate = true;
+    canopyGroup.add(sprigMesh);
+
     // Golden acorns
     const acornCoords = [
-      [-7.5, 4.5], [7.5, 4.5], [-13.5, 5.8], [13.5, 5.8], [-9.5, 8.2], [9.5, 8.2],
-      [-15.5, 9.8], [15.5, 9.8], [-6.5, 11.8], [6.5, 11.8], [-11.5, 17.5], [11.5, 17.5],
-      [-8.0, 21.0], [8.0, 21.0], [-7.0, 31.0], [7.0, 31.0], [-3.5, 36.5], [3.5, 36.5], [0, 39.5],
+      [-7.5, 9.8], [7.5, 9.8], [-13.5, 10.2], [13.5, 10.2], [-9.5, 12.2], [9.5, 12.2],
+      [-15.5, 13.8], [15.5, 13.8], [-6.5, 15.8], [6.5, 15.8], [-11.5, 18.5], [11.5, 18.5],
+      [-8.0, 22.0], [8.0, 22.0], [-7.0, 31.5], [7.0, 31.5], [-3.5, 36.8], [3.5, 36.8], [0, 39.8],
     ];
     acornCoords.forEach(([ax, ay]) => {
       const g = new THREE.Group();
@@ -1118,23 +1292,23 @@ export function GenealogicalTree3D({
     livingTreeGroup.add(canopyGroup);
     scene.add(treeGroup);
 
-    // Floating sparks
-    const sparkCount = 400;
+    // Warm Golden-Hour Sunlight Pollen Motes floating gently over the sunlit meadow
+    const sparkCount = 260;
     const sparkGeo = new THREE.BufferGeometry();
     const sparkPos = new Float32Array(sparkCount * 3);
     const sparkCol = new Float32Array(sparkCount * 3);
     for (let i = 0; i < sparkCount; i++) {
-      const r = 2 + Math.random() * 20;
+      const r = 3 + Math.random() * 24;
       const theta = Math.random() * Math.PI * 2;
       sparkPos[i * 3] = Math.cos(theta) * r;
-      sparkPos[i * 3 + 1] = Math.random() * 44;
-      sparkPos[i * 3 + 2] = Math.sin(theta) * (r * 0.4);
+      sparkPos[i * 3 + 1] = 1 + Math.random() * 44;
+      sparkPos[i * 3 + 2] = Math.sin(theta) * (r * 0.45);
       if (i % 3 === 0) {
-        sparkCol[i * 3] = 0.98; sparkCol[i * 3 + 1] = 0.82; sparkCol[i * 3 + 2] = 0.45;
+        sparkCol[i * 3] = 1.0; sparkCol[i * 3 + 1] = 0.91; sparkCol[i * 3 + 2] = 0.62;
       } else if (i % 3 === 1) {
-        sparkCol[i * 3] = 0.2; sparkCol[i * 3 + 1] = 0.85; sparkCol[i * 3 + 2] = 0.58;
+        sparkCol[i * 3] = 0.99; sparkCol[i * 3 + 1] = 0.82; sparkCol[i * 3 + 2] = 0.44;
       } else {
-        sparkCol[i * 3] = 0.42; sparkCol[i * 3 + 1] = 0.78; sparkCol[i * 3 + 2] = 0.96;
+        sparkCol[i * 3] = 0.95; sparkCol[i * 3 + 1] = 0.96; sparkCol[i * 3 + 2] = 0.78;
       }
     }
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
@@ -1142,11 +1316,11 @@ export function GenealogicalTree3D({
     const sparksSystem = new THREE.Points(
       sparkGeo,
       new THREE.PointsMaterial({
-        size: 0.28,
+        size: 0.34,
         map: pbr.bokehTex,
         vertexColors: true,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.62,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
@@ -1277,6 +1451,7 @@ export function GenealogicalTree3D({
       window.removeEventListener('resize', onResize);
       resizeObserver?.disconnect();
       controls.dispose();
+      loadedExternalTextures.forEach((t) => t.dispose());
       envRT.dispose();
       pmremGenerator.dispose();
       renderer.dispose();
@@ -1433,47 +1608,49 @@ export function GenealogicalTree3D({
   return (
     <div className="space-y-6 min-w-0">
       {/* 3D CANVAS SHELL */}
-      <div
-        className="relative w-full h-[calc(100vh-118px)] min-h-[540px] max-h-[760px] rounded-3xl overflow-hidden border border-white/10 shadow-2xl"
-        style={{
-          background:
-            'radial-gradient(ellipse 78% 68% at 50% 48%, #152838 0%, #0d1a29 48%, #07101b 82%, #050911 100%)',
-        }}
-      >
-        {/* Subtle golden-hour sanctuary halo behind the oak */}
+      <div className="relative w-full h-[calc(100vh-118px)] min-h-[540px] max-h-[760px] rounded-3xl overflow-hidden border border-amber-200/20 shadow-2xl bg-[#1a2416]">
+        {/* Full HD Sunlit Park Landscape Backdrop */}
         <div
-          className="pointer-events-none absolute inset-0 z-0"
+          className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center"
+          style={{
+            backgroundImage: "url('/img/tree-park-bg.jpg')",
+            backgroundPosition: '50% 52%',
+          }}
+        />
+        {/* Subtle warm golden-hour sunlight cohesion glaze */}
+        <div
+          className="pointer-events-none absolute inset-0 z-[1]"
           style={{
             background:
-              'radial-gradient(circle at 50% 44%, rgba(251, 191, 36, 0.14) 0%, rgba(16, 185, 129, 0.06) 36%, rgba(0, 0, 0, 0) 68%)',
+              'radial-gradient(ellipse 70% 60% at 32% 28%, rgba(255, 224, 150, 0.14) 0%, rgba(255, 210, 130, 0.04) 48%, rgba(12, 20, 12, 0.16) 100%)',
           }}
         />
 
-        {/* Clean Single-Row Responsive Header Bar (never overflows or clips) */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-3 px-4 sm:px-6 pt-4 pb-6 bg-gradient-to-b from-[#050911]/85 via-[#050911]/40 to-transparent">
-          {/* Brand & Title */}
-          <div className="min-w-0 max-w-md drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
-            <div className="flex items-center gap-2 mb-1">
-              <Badge className="bg-primary/20 text-primary border border-primary/40 text-[10px] uppercase tracking-wider backdrop-blur-sm">
+        {/* Clean Single-Row Responsive Header Bar (frosted glass pills over bright sunlit sky) */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-3 px-4 sm:px-6 pt-4">
+          {/* Brand & Title Glass Pill */}
+          <div className="min-w-0 max-w-md rounded-2xl bg-slate-950/50 border border-white/15 backdrop-blur-md px-3.5 py-2.5 shadow-lg">
+            <div className="flex items-center gap-2 mb-0.5">
+              <Badge className="bg-primary/25 text-sky-200 border border-sky-400/40 text-[10px] uppercase tracking-wider">
                 Minha Herança Digital
               </Badge>
-              <span className="text-[11px] text-amber-300/95 font-semibold">
+              <span className="text-[11px] text-amber-200 font-semibold">
                 {activeFamily.length} membro{activeFamily.length === 1 ? '' : 's'}
               </span>
             </div>
-            <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight leading-tight">
+            <h2 className="text-base sm:text-xl font-black text-white tracking-tight leading-tight">
               Árvore Genealógica 3D
             </h2>
-            <p className="hidden lg:block text-[11px] text-slate-300/80 mt-0.5 leading-snug">
+            <p className="hidden lg:block text-[11px] text-slate-200/85 mt-0.5 leading-snug">
               Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
             </p>
           </div>
 
-          {/* Sleek Glass Controls */}
+          {/* Sleek Frosted-Glass Controls */}
           <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             {/* Search Input */}
             <div className="relative">
-              <div className="flex items-center bg-[#0d1522]/85 border border-white/12 focus-within:border-amber-400/60 rounded-xl px-2.5 py-1.5 backdrop-blur-md">
+              <div className="flex items-center bg-slate-950/60 border border-white/20 focus-within:border-amber-300/80 rounded-xl px-2.5 py-1.5 backdrop-blur-md shadow-md">
                 <Search className="w-3.5 h-3.5 text-amber-400 mr-1.5 shrink-0" />
                 <input
                   type="text"
