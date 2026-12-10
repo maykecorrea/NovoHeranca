@@ -728,6 +728,7 @@ export function GenealogicalTree3D({
   onOpenChat,
 }: GenealogicalTree3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const fallbackBgRef = useRef<HTMLDivElement>(null);
   const fioViewportRef = useRef<HTMLDivElement>(null);
   const fioPanelRef = useRef<HTMLDivElement>(null);
 
@@ -872,14 +873,20 @@ export function GenealogicalTree3D({
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
     if (!cam || !ctrl) return;
-    const offset = zoomIn
-      ? new THREE.Vector3().subVectors(ctrl.target, cam.position).multiplyScalar(0.22)
-      : new THREE.Vector3().subVectors(cam.position, ctrl.target).multiplyScalar(0.22);
+    const viewDir = new THREE.Vector3().subVectors(cam.position, ctrl.target);
+    const currentDist = viewDir.length();
+    if (currentDist < 0.001) return;
+    const nextDist = THREE.MathUtils.clamp(
+      zoomIn ? currentDist * 0.72 : currentDist / 0.72,
+      ctrl.minDistance,
+      ctrl.maxDistance
+    );
+    const endCam = ctrl.target.clone().add(viewDir.normalize().multiplyScalar(nextDist));
     flyAnimRef.current = {
       startTime: performance.now(),
       duration: 320,
       startCam: cam.position.clone(),
-      endCam: cam.position.clone().add(offset),
+      endCam,
       startTarget: ctrl.target.clone(),
       endTarget: ctrl.target.clone(),
     };
@@ -922,20 +929,75 @@ export function GenealogicalTree3D({
       (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.28;
     }
 
+    // 3D Park Scenic Backdrop placed inside the WebGL scene behind the oak so zooming, panning,
+    // and orbiting move the camera smoothly through the entire park & tree together with real depth parallax.
+    const BACKDROP_Z = -14;
+    const PARK_IMG_ASPECT = 1920 / 1080;
+    const BACKDROP_BLEED = 1.09;
+    const tanHalfV = Math.tan(THREE.MathUtils.degToRad(40) / 2);
+    const backdropBounds = { bgW: 180, bgH: 101.25, centerY: initialCamY };
+
+    const parkBackdropGeo = new THREE.PlaneGeometry(1, 1);
+    const parkBackdropMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      toneMapped: false,
+      fog: false,
+      depthWrite: true,
+    });
+    const parkBackdropMesh = new THREE.Mesh(parkBackdropGeo, parkBackdropMat);
+    parkBackdropMesh.renderOrder = -10;
+    scene.add(parkBackdropMesh);
+
+    const updateParkBackdrop = (viewAspect: number) => {
+      const { targetY, camZ } = computeTreeCameraFrame(viewAspect);
+      const distToBg = camZ - BACKDROP_Z;
+      const visH = 2 * distToBg * tanHalfV;
+      const visW = visH * viewAspect;
+      const neededH = visH * BACKDROP_BLEED;
+      const neededW = visW * BACKDROP_BLEED;
+      let bgW: number;
+      let bgH: number;
+      if (neededW / neededH > PARK_IMG_ASPECT) {
+        bgW = neededW;
+        bgH = bgW / PARK_IMG_ASPECT;
+      } else {
+        bgH = neededH;
+        bgW = bgH * PARK_IMG_ASPECT;
+      }
+      const centerY = targetY - bgH * 0.015;
+      parkBackdropMesh.scale.set(bgW, bgH, 1);
+      parkBackdropMesh.position.set(0, centerY, BACKDROP_Z);
+      backdropBounds.bgW = bgW;
+      backdropBounds.bgH = bgH;
+      backdropBounds.centerY = centerY;
+      return { targetY, camZ };
+    };
+    updateParkBackdrop(aspect);
+
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.maxDistance = 260;
-    controls.minDistance = 3.5;
-    controls.minAzimuthAngle = -0.22;
-    controls.maxAzimuthAngle = 0.22;
-    controls.minPolarAngle = Math.PI / 2 - 0.14;
-    controls.maxPolarAngle = Math.PI / 2 + 0.14;
+    controls.dampingFactor = 0.06;
+    controls.maxDistance = initialCamZ;
+    controls.minDistance = 4.2;
+    controls.minAzimuthAngle = -0.14;
+    controls.maxAzimuthAngle = 0.14;
+    controls.minPolarAngle = Math.PI / 2 - 0.09;
+    controls.maxPolarAngle = Math.PI / 2 + 0.09;
     controls.target.set(0, initialCamY, 0);
     controls.autoRotate = false;
     controls.enablePan = true;
+    controls.screenSpacePanning = true;
     controls.enableZoom = true;
+    controls.zoomToCursor = true;
+    controls.zoomSpeed = 1.05;
     controlsRef.current = controls;
+
+    const onControlStart = () => {
+      flyAnimRef.current = null;
+    };
+    controls.addEventListener('start', onControlStart);
 
     // Golden-Hour Park Lighting (matched to the upper-left sunset sun in /img/tree-park-bg.jpg)
     scene.add(new THREE.AmbientLight(0xfff4de, 0.32));
@@ -1021,6 +1083,33 @@ export function GenealogicalTree3D({
     // Upgrade bark & foliage materials with our custom 1K painterly PBR textures matching the park art style
     const texLoader = new THREE.TextureLoader();
     const loadedExternalTextures: THREE.Texture[] = [];
+    let isDisposed = false;
+
+    texLoader.load(
+      '/img/tree-park-bg.jpg',
+      (t) => {
+        if (isDisposed) {
+          t.dispose();
+          return;
+        }
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.needsUpdate = true;
+        loadedExternalTextures.push(t);
+        parkBackdropMat.map = t;
+        parkBackdropMat.opacity = 1;
+        parkBackdropMat.transparent = false;
+        parkBackdropMat.needsUpdate = true;
+        if (fallbackBgRef.current) {
+          fallbackBgRef.current.style.opacity = '0';
+        }
+      },
+      undefined,
+      () => {}
+    );
+
     const applyLoadedTex = (
       url: string,
       rx: number,
@@ -1031,6 +1120,10 @@ export function GenealogicalTree3D({
       texLoader.load(
         url,
         (t) => {
+          if (isDisposed) {
+            t.dispose();
+            return;
+          }
           t.wrapS = THREE.RepeatWrapping;
           t.wrapT = THREE.RepeatWrapping;
           t.repeat.set(rx, ry);
@@ -1074,32 +1167,32 @@ export function GenealogicalTree3D({
       oliveFoliageMat.needsUpdate = true;
     });
 
-    // Soft Sunlit Meadow Ground Contact Shadow (casts gently to lower-right away from upper-left sun)
-    const groundShadowGeo = new THREE.PlaneGeometry(34, 15);
+    // Soft Sunlit Meadow Ground Contact Shadow (angled slightly toward the eye-level camera so the oak sits visibly grounded in the grass)
+    const groundShadowGeo = new THREE.PlaneGeometry(34, 13);
     const groundShadowMat = new THREE.MeshBasicMaterial({
       map: pbr.groundShadowTex,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const groundShadowMesh = new THREE.Mesh(groundShadowGeo, groundShadowMat);
-    groundShadowMesh.rotation.x = -Math.PI / 2;
-    groundShadowMesh.position.set(2.8, -0.3, -0.4);
+    groundShadowMesh.rotation.x = -Math.PI / 2 + 0.22;
+    groundShadowMesh.position.set(2.4, -0.55, -0.8);
     treeGroup.add(groundShadowMesh);
 
-    // Subtle secondary dark root-anchor shadow directly under trunk base
-    const coreShadowGeo = new THREE.PlaneGeometry(16, 7.5);
+    // Secondary tight root-anchor contact shadow directly under trunk flare
+    const coreShadowGeo = new THREE.PlaneGeometry(18, 6.8);
     const coreShadowMat = new THREE.MeshBasicMaterial({
       map: pbr.groundShadowTex,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const coreShadowMesh = new THREE.Mesh(coreShadowGeo, coreShadowMat);
-    coreShadowMesh.rotation.x = -Math.PI / 2;
-    coreShadowMesh.position.set(0.5, -0.26, -0.2);
+    coreShadowMesh.rotation.x = -Math.PI / 2 + 0.22;
+    coreShadowMesh.position.set(0.4, -0.42, -0.55);
     treeGroup.add(coreShadowMesh);
 
     // Roots flaring smoothly into the sunlit meadow grass
@@ -1387,8 +1480,9 @@ export function GenealogicalTree3D({
       const nextAspect = w / h;
       camera.aspect = nextAspect;
       camera.updateProjectionMatrix();
+      const { targetY, camZ } = updateParkBackdrop(nextAspect);
+      controls.maxDistance = camZ;
       if (activeFruitIndexRef.current === null && !flyAnimRef.current) {
-        const { targetY, camZ } = computeTreeCameraFrame(nextAspect);
         camera.position.set(0, targetY, camZ);
         controls.target.set(0, targetY, 0);
         controls.update();
@@ -1414,6 +1508,50 @@ export function GenealogicalTree3D({
       }
 
       controls.update();
+
+      // Keep camera target & frustum smoothly inside the 3D park backdrop at every zoom/pan/orbit level
+      if (controls.target.z < -2.5 || controls.target.z > 2.5) {
+        const clampedTargetZ = THREE.MathUtils.clamp(controls.target.z, -2.5, 2.5);
+        const corrZ = clampedTargetZ - controls.target.z;
+        controls.target.z = clampedTargetZ;
+        camera.position.z += corrZ;
+      }
+      const maxCamZForBackdrop =
+        BACKDROP_Z +
+        Math.min(
+          backdropBounds.bgH / (2 * tanHalfV),
+          backdropBounds.bgW / (2 * tanHalfV * Math.max(camera.aspect, 0.4))
+        ) -
+        0.15;
+      if (camera.position.z > maxCamZForBackdrop) {
+        camera.position.z = maxCamZForBackdrop;
+      }
+      const dz = camera.position.z - controls.target.z;
+      if (dz > 0.5) {
+        const distBg = Math.max(1, camera.position.z - BACKDROP_Z);
+        const halfVisH = distBg * tanHalfV;
+        const halfVisW = halfVisH * camera.aspect;
+        const tBg = (camera.position.z - BACKDROP_Z) / dz;
+        const hitX = camera.position.x + (controls.target.x - camera.position.x) * tBg;
+        const hitY = camera.position.y + (controls.target.y - camera.position.y) * tBg;
+        const maxHitX = Math.max(0, backdropBounds.bgW * 0.5 - halfVisW);
+        const maxHitY = Math.max(0, backdropBounds.bgH * 0.5 - halfVisH);
+        const clampedHitX = THREE.MathUtils.clamp(hitX, -maxHitX, maxHitX);
+        const clampedHitY = THREE.MathUtils.clamp(
+          hitY,
+          backdropBounds.centerY - maxHitY,
+          backdropBounds.centerY + maxHitY
+        );
+        const corrX = clampedHitX - hitX;
+        const corrY = clampedHitY - hitY;
+        if (Math.abs(corrX) > 1e-4 || Math.abs(corrY) > 1e-4) {
+          camera.position.x += corrX;
+          controls.target.x += corrX;
+          camera.position.y += corrY;
+          controls.target.y += corrY;
+          camera.lookAt(controls.target);
+        }
+      }
 
       const time = Date.now() * 0.0014;
       goldenCanopyLight.intensity = 1.85 + Math.sin(time * 1.3) * 0.22;
@@ -1445,12 +1583,16 @@ export function GenealogicalTree3D({
     animate();
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animId);
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', onResize);
       resizeObserver?.disconnect();
+      controls.removeEventListener('start', onControlStart);
       controls.dispose();
+      parkBackdropGeo.dispose();
+      parkBackdropMat.dispose();
       loadedExternalTextures.forEach((t) => t.dispose());
       envRT.dispose();
       pmremGenerator.dispose();
@@ -1609,9 +1751,10 @@ export function GenealogicalTree3D({
     <div className="space-y-6 min-w-0">
       {/* 3D CANVAS SHELL */}
       <div className="relative w-full h-[calc(100vh-118px)] min-h-[540px] max-h-[760px] rounded-3xl overflow-hidden border border-amber-200/20 shadow-2xl bg-[#1a2416]">
-        {/* Full HD Sunlit Park Landscape Backdrop */}
+        {/* Instant-load fallback while the 3D WebGL park backdrop texture loads */}
         <div
-          className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center"
+          ref={fallbackBgRef}
+          className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center transition-opacity duration-300"
           style={{
             backgroundImage: "url('/img/tree-park-bg.jpg')",
             backgroundPosition: '50% 52%',
@@ -1619,7 +1762,7 @@ export function GenealogicalTree3D({
         />
         {/* Subtle warm golden-hour sunlight cohesion glaze */}
         <div
-          className="pointer-events-none absolute inset-0 z-[1]"
+          className="pointer-events-none absolute inset-0 z-[11]"
           style={{
             background:
               'radial-gradient(ellipse 70% 60% at 32% 28%, rgba(255, 224, 150, 0.14) 0%, rgba(255, 210, 130, 0.04) 48%, rgba(12, 20, 12, 0.16) 100%)',
@@ -1710,7 +1853,7 @@ export function GenealogicalTree3D({
                 activeFruitIndexRef.current = null;
                 setTimeout(() => resetCameraView(), 120);
               }}
-              className="h-8 px-2.5 sm:px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/35 text-amber-200 text-xs font-semibold backdrop-blur-md"
+              className="h-8 px-2.5 sm:px-3 rounded-xl bg-slate-950/65 hover:bg-slate-950/80 border-amber-400/55 text-amber-200 text-xs font-semibold shadow-md backdrop-blur-md"
             >
               <Sparkles className="w-3.5 h-3.5 mr-1.5 shrink-0" />
               <span>{simMode ? 'Minha Família' : 'Simular 50'}</span>
