@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Moon, Sun, Menu, LogIn } from "lucide-react";
+import { Moon, Sun, Menu, LogIn, Globe, Check, Compass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "next-themes";
@@ -17,7 +17,17 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { usePathname } from "next/navigation";
+import { useHomeLocale } from "@/context/home-locale-context";
+import { LOCALE_META, SUPPORTED_LOCALES } from "@/lib/i18n/geo-locale";
 
 export function LandingHeader() {
   const [hasScrolled, setHasScrolled] = useState(false);
@@ -25,6 +35,17 @@ export function LandingHeader() {
   const { theme, setTheme } = useTheme();
   const pathname = usePathname();
   const isHomePage = pathname === "/";
+
+  const {
+    locale,
+    t,
+    detectedCountry,
+    isManualOverride,
+    isInteractiveProvider,
+    setLocale,
+    resetToAutoIp,
+  } = useHomeLocale();
+  const activeMeta = LOCALE_META[locale];
 
   useEffect(() => {
     const handleScroll = () => {
@@ -53,35 +74,35 @@ export function LandingHeader() {
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Avatar Digital
+        {t.header.navAvatar}
       </Link>
       <Link
         href="/arvore-genealogica-3d"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Árvore 3D
+        {t.header.navTree}
       </Link>
       <Link
         href="/cartas-para-o-futuro"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Cartas Futuras
+        {t.header.navLetters}
       </Link>
       <Link
         href="/guias"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Guias
+        {t.header.navGuides}
       </Link>
       <Link
         href="/pricing"
         className={navLinkClass}
         onClick={() => setIsMobileMenuOpen(false)}
       >
-        Planos
+        {t.header.navPlans}
       </Link>
       <Dialog>
         <DialogTrigger asChild>
@@ -89,35 +110,33 @@ export function LandingHeader() {
             variant="link"
             className="text-sm font-medium p-0 h-auto text-inherit hover:text-primary"
           >
-            Indique e Ganhe
+            {t.header.navReferral}
           </Button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Indique um Amigo e Ganhe!</DialogTitle>
+            <DialogTitle>{t.header.referralTitle}</DialogTitle>
             <DialogDescription>
-              Compartilhe o Minha Herança Digital com quem você ama e, para cada
-              novo assinante que vier pelo seu link, você ganha{" "}
-              <strong className="text-primary">1 mês grátis</strong> na sua
-              assinatura!
+              {t.header.referralDescBefore}
+              <strong className="text-primary">
+                {t.header.referralDescHighlight}
+              </strong>
+              {t.header.referralDescAfter}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <h4 className="font-semibold mb-2">Como funciona:</h4>
+            <h4 className="font-semibold mb-2">{t.header.referralHowTitle}</h4>
             <ol className="list-decimal list-inside text-sm space-y-2 text-muted-foreground">
-              <li>Crie sua conta ou faça login no Minha Herança Digital.</li>
-              <li>No seu painel, acesse a seção &ldquo;Indique e Ganhe&rdquo;.</li>
-              <li>Copie seu link pessoal e envie para familiares e amigos.</li>
-              <li>
-                Ganhe 1 mês grátis para cada pessoa que se tornar assinante!
-              </li>
+              {t.header.referralSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
             </ol>
           </div>
           <DialogFooter>
             <Button asChild className="w-full">
               <Link href="/login">
                 <LogIn className="mr-2 h-4 w-4" />
-                Fazer Login para Participar
+                {t.header.referralLoginCta}
               </Link>
             </Button>
           </DialogFooter>
@@ -128,6 +147,71 @@ export function LandingHeader() {
 
   const headerTextColor =
     isHomePage && !hasScrolled ? "text-white" : "text-foreground";
+
+  const languageSwitcher = isInteractiveProvider ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t.header.languageMenuTitle}
+          className={cn(
+            "h-8 px-2.5 rounded-xl gap-1.5 text-xs font-semibold border transition-colors",
+            isHomePage && !hasScrolled
+              ? "text-white/90 hover:text-white bg-white/[0.06] hover:bg-white/15 border-white/15"
+              : "text-foreground bg-muted/50 hover:bg-muted border-border/70"
+          )}
+        >
+          <Globe className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+          <span>{activeMeta.shortLabel}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52 rounded-xl">
+        <DropdownMenuLabel className="flex items-center justify-between text-xs">
+          <span>{t.header.languageMenuTitle}</span>
+          {detectedCountry && (
+            <span className="text-[10px] font-medium text-muted-foreground">
+              IP: {detectedCountry}
+            </span>
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {SUPPORTED_LOCALES.map((code) => {
+          const meta = LOCALE_META[code];
+          const isSelected = code === locale;
+          return (
+            <DropdownMenuItem
+              key={code}
+              onClick={() => setLocale(code)}
+              className="flex items-center justify-between cursor-pointer rounded-lg"
+            >
+              <span className="flex items-center gap-2 text-sm">
+                <span>{meta.flag}</span>
+                <span className={cn(isSelected && "font-semibold")}>
+                  {meta.nativeName}
+                </span>
+              </span>
+              {isSelected && <Check className="h-3.5 w-3.5 text-primary" />}
+            </DropdownMenuItem>
+          );
+        })}
+        {isManualOverride && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                void resetToAutoIp();
+              }}
+              className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer rounded-lg"
+            >
+              <Compass className="h-3.5 w-3.5 text-primary" />
+              <span>{t.header.autoByIpOption}</span>
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 
   return (
     <header
@@ -148,14 +232,14 @@ export function LandingHeader() {
         >
           <Image
             src="/img/logo1.png"
-            alt="Minha Herança Digital"
+            alt={t.header.brandName}
             width={40}
             height={40}
             className="w-9 h-9 object-contain"
             priority
           />
           <span className="text-base sm:text-lg font-bold tracking-tight whitespace-nowrap hidden sm:inline">
-            Minha Herança Digital
+            {t.header.brandName}
           </span>
         </Link>
 
@@ -169,6 +253,8 @@ export function LandingHeader() {
 
         {/* Actions */}
         <div className="flex items-center gap-2">
+          {languageSwitcher}
+
           <div className="hidden sm:flex items-center gap-2">
             <Button
               asChild
@@ -181,10 +267,10 @@ export function LandingHeader() {
                   : ""
               )}
             >
-              <Link href="/login">Entrar</Link>
+              <Link href="/login">{t.header.signIn}</Link>
             </Button>
             <Button asChild size="sm" className="rounded-xl font-semibold px-4">
-              <Link href="/signup?plan=mensal">Testar 14 Dias Grátis</Link>
+              <Link href="/signup?plan=mensal">{t.header.tryFreeLong}</Link>
             </Button>
           </div>
 
@@ -200,10 +286,10 @@ export function LandingHeader() {
                   : ""
               )}
             >
-              <Link href="/login">Entrar</Link>
+              <Link href="/login">{t.header.signIn}</Link>
             </Button>
             <Button asChild size="sm" className="rounded-lg text-xs px-3">
-              <Link href="/signup?plan=mensal">Testar Grátis</Link>
+              <Link href="/signup?plan=mensal">{t.header.tryFreeShort}</Link>
             </Button>
           </div>
 
@@ -211,7 +297,7 @@ export function LandingHeader() {
             variant="ghost"
             size="icon"
             onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            aria-label="Alternar tema claro ou escuro"
+            aria-label={t.header.toggleThemeAria}
             className={cn(
               "hidden md:inline-flex rounded-xl",
               isHomePage && !hasScrolled
@@ -230,7 +316,7 @@ export function LandingHeader() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Abrir menu"
+                  aria-label={t.header.openMenuAria}
                   className={
                     isHomePage && !hasScrolled
                       ? "text-white hover:bg-white/10"
@@ -251,7 +337,7 @@ export function LandingHeader() {
                         href="/signup?plan=mensal"
                         onClick={() => setIsMobileMenuOpen(false)}
                       >
-                        Começar 14 Dias Grátis
+                        {t.header.mobileStartCta}
                       </Link>
                     </Button>
                     <Button
@@ -263,7 +349,7 @@ export function LandingHeader() {
                     >
                       <Sun className="h-4 w-4 dark:hidden" />
                       <Moon className="h-4 w-4 hidden dark:inline" />
-                      <span>Alternar Tema</span>
+                      <span>{t.header.toggleTheme}</span>
                     </Button>
                   </div>
                 </nav>

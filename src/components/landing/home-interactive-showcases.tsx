@@ -19,43 +19,15 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
-
-const AVATAR_SCENARIOS = [
-  {
-    id: "casamento",
-    label: "No dia do casamento",
-    userPrompt: "Pai, hoje eu vou casar... tô com o coração disparado. O que o senhor me diria agora?",
-    avatarReply:
-      "Ô minha campeã, respira fundo e endireita essa postura! Lembra do que eu sempre te falei tomando café na varanda: amor de verdade não é dia perfeito, é escolher caminhar junto nos dias de chuva. Eu tô transbordando de orgulho de você hoje. Vai lá e brilha.",
-    audioDuration: "0:24",
-    traits: ["Carinhoso", "Conselheiro", "Bordão: 'minha campeã'"],
-  },
-  {
-    id: "saudade",
-    label: "Saudade no domingo",
-    userPrompt: "Mãe, o domingo ficou quieto demais sem seu almoço. Como faço aquele molho que só a senhora acertava?",
-    avatarReply:
-      "Ah meu bem, o segredo nunca foi o tomate caro, não! É paciência no fogo baixinho, um fio bom de azeite, folha de manjericão fresco só no final e uma pitadinha de açúcar pra tirar a acidez. Faz com calma, coloca uma música boa e sente que eu tô aí na cozinha com você.",
-    audioDuration: "0:29",
-    traits: ["Acolhedora", "Receita de família", "Tom sereno"],
-  },
-  {
-    id: "decisao",
-    label: "Decisão difícil",
-    userPrompt: "Vô, recebi uma proposta pra mudar de cidade e começar um negócio próprio, mas tô com medo de errar.",
-    avatarReply:
-      "Olha aqui, meu neto: medo todo homem de juízo tem. Quem não tem medo é imprudente. Faz as contas no papel sem pressa, guarda uma reserva pra seis meses e vai com coragem. Eu vim pro interior só com uma mala e deu certo — e você tem muito mais preparo do que eu tive.",
-    audioDuration: "0:26",
-    traits: ["Sábio", "Pé no chão", "Memória real preservada"],
-  },
-];
+import { useHomeLocale } from "@/context/home-locale-context";
 
 export function AvatarDigitalPreview() {
-  const [activeId, setActiveId] = useState(AVATAR_SCENARIOS[0].id);
+  const { t } = useHomeLocale();
+  const scenarios = t.avatarPreview.scenarios;
+  const [activeId, setActiveId] = useState(scenarios[0].id);
   const [playingAudio, setPlayingAudio] = useState(false);
 
-  const active =
-    AVATAR_SCENARIOS.find((s) => s.id === activeId) || AVATAR_SCENARIOS[0];
+  const active = scenarios.find((s) => s.id === activeId) || scenarios[0];
 
   return (
     <div className="rounded-3xl border border-white/10 bg-[#0b1322]/90 backdrop-blur-xl p-5 sm:p-6 shadow-2xl space-y-5">
@@ -68,26 +40,24 @@ export function AvatarDigitalPreview() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-white">
-                Estúdio de Avatar Digital
+                {t.avatarPreview.studioTitle}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                9/9 Traços
+                {t.avatarPreview.traitsBadge}
               </span>
             </div>
-            <p className="text-xs text-slate-400">
-              Personalidade IA (Groq) + Voz Biométrica (ElevenLabs)
-            </p>
+            <p className="text-xs text-slate-400">{t.avatarPreview.subtitle}</p>
           </div>
         </div>
         <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-full">
           <MessageCircle className="w-3 h-3" />
-          Painel &amp; WhatsApp
+          {t.avatarPreview.channelsBadge}
         </div>
       </div>
 
       {/* Scenario switcher */}
       <div className="flex flex-wrap gap-1.5">
-        {AVATAR_SCENARIOS.map((s) => (
+        {scenarios.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -131,8 +101,8 @@ export function AvatarDigitalPreview() {
                 </span>
                 <span>
                   {playingAudio
-                    ? "Reproduzindo amostra neural..."
-                    : `Ouvir no timbre real (${active.audioDuration})`}
+                    ? t.avatarPreview.playingAudio
+                    : `${t.avatarPreview.playAudioPrefix} (${active.audioDuration})`}
                 </span>
               </button>
               <div className="hidden sm:flex items-center gap-0.5 h-4">
@@ -156,87 +126,31 @@ export function AvatarDigitalPreview() {
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px] text-slate-400">
         <div className="flex flex-wrap items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-          {active.traits.map((t) => (
+          {active.traits.map((trait) => (
             <span
-              key={t}
+              key={trait}
               className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-slate-200"
             >
-              {t}
+              {trait}
             </span>
           ))}
         </div>
         <span className="inline-flex items-center gap-1 text-emerald-300/90">
-          <Mic className="w-3 h-3" /> Entrevista por voz ou texto
+          <Mic className="w-3 h-3" /> {t.avatarPreview.interviewMode}
         </span>
       </div>
     </div>
   );
 }
 
-const LINEAGE_NODES = [
-  {
-    id: "bisavo",
-    initials: "AS",
-    name: "Antônio Silva",
-    generation: "1ª Geração • Bisavô",
-    years: "1928 — 2004",
-    role: "Raiz da Família",
-    memory:
-      "Chegou ao interior de Minas em 1951 com uma oficina de marcenaria e construiu a casa onde três gerações cresceram.",
-    capsules: "4 fotos restauradas • 1 carta histórica",
-    isGuardian: false,
-    tone: "from-sky-500/30 to-blue-600/30 border-sky-400/40 text-sky-200",
-  },
-  {
-    id: "avo",
-    initials: "CS",
-    name: "Clara Silva",
-    generation: "2ª Geração • Avó",
-    years: "1954 — Presente",
-    role: "Avatar Digital Ativo",
-    memory:
-      "Caderno de receitas, 18 histórias de infância gravadas em áudio e conselhos deixados para cada neto.",
-    capsules: "12 áudios de voz • Avatar calibrado",
-    isGuardian: false,
-    tone: "from-emerald-500/30 to-teal-600/30 border-emerald-400/40 text-emerald-200",
-  },
-  {
-    id: "pai",
-    initials: "RS",
-    name: "Roberto Silva",
-    generation: "3ª Geração • Titular",
-    years: "1980 — Presente",
-    role: "Guardião do Legado",
-    memory:
-      "Cartas agendadas para os 18 anos da filha, vídeos de conselhos e cofre patrimonial protegido para a esposa.",
-    capsules: "9 cartas futuras • Cofre criptografado",
-    isGuardian: true,
-    tone: "from-amber-500/30 to-orange-500/30 border-amber-400/50 text-amber-200",
-  },
-  {
-    id: "filha",
-    initials: "SS",
-    name: "Sofia Silva",
-    generation: "4ª Geração • Filha",
-    years: "2014 — Presente",
-    role: "Herdeira do Fio da Vida",
-    memory:
-      "Vai crescer podendo ouvir a voz dos avós, conhecer suas origens em 3D e receber mensagens de amor em cada fase da vida.",
-    capsules: "Cápsula 18 anos • Cápsula Casamento",
-    isGuardian: false,
-    tone: "from-indigo-500/30 to-violet-500/30 border-indigo-400/40 text-indigo-200",
-  },
-];
-
 export function GenealogicalTreePreview() {
+  const { t } = useHomeLocale();
+  const nodes = t.treePreview.nodes;
   const [selectedId, setSelectedId] = useState("pai");
-  const selectedIdx = LINEAGE_NODES.findIndex((n) => n.id === selectedId);
-  const selected = LINEAGE_NODES[selectedIdx] || LINEAGE_NODES[2];
-  const before = selectedIdx > 0 ? LINEAGE_NODES[selectedIdx - 1] : null;
-  const after =
-    selectedIdx < LINEAGE_NODES.length - 1
-      ? LINEAGE_NODES[selectedIdx + 1]
-      : null;
+  const selectedIdx = nodes.findIndex((n) => n.id === selectedId);
+  const selected = nodes[selectedIdx] || nodes[2];
+  const before = selectedIdx > 0 ? nodes[selectedIdx - 1] : null;
+  const after = selectedIdx < nodes.length - 1 ? nodes[selectedIdx + 1] : null;
 
   return (
     <div
@@ -254,21 +168,21 @@ export function GenealogicalTreePreview() {
           </div>
           <div>
             <div className="text-sm font-bold text-white">
-              Árvore Genealógica 3D • O Fio da Vida
+              {t.treePreview.title}
             </div>
             <p className="text-[11px] text-slate-400">
-              Toque em uma geração para explorar quem veio antes e depois
+              {t.treePreview.subtitle}
             </p>
           </div>
         </div>
         <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
-          Até 6 gerações
+          {t.treePreview.generationsBadge}
         </span>
       </div>
 
       {/* Interactive Lineage Chain */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {LINEAGE_NODES.map((node) => {
+        {nodes.map((node) => {
           const isSelected = node.id === selected.id;
           return (
             <button
@@ -334,16 +248,16 @@ export function GenealogicalTreePreview() {
         {/* Before / After lineage indicator */}
         <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 text-slate-400">
-            <span>Quem veio antes:</span>
+            <span>{t.treePreview.beforeLabel}</span>
             <strong className="text-slate-200">
-              {before ? before.name : "Raiz Ancestral"}
+              {before ? before.name : t.treePreview.beforeRootFallback}
             </strong>
           </div>
           <ChevronRight className="w-3.5 h-3.5 text-amber-400/70 hidden sm:block" />
           <div className="flex items-center gap-1.5 text-slate-400">
-            <span>Quem veio depois:</span>
+            <span>{t.treePreview.afterLabel}</span>
             <strong className="text-slate-200">
-              {after ? after.name : "Próximas gerações"}
+              {after ? after.name : t.treePreview.afterNextFallback}
             </strong>
           </div>
         </div>
@@ -352,11 +266,11 @@ export function GenealogicalTreePreview() {
       <div className="flex items-center justify-between text-[11px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <Heart className="w-3.5 h-3.5 text-rose-400" />
-          Cápsulas de voz, foto e carta por familiar
+          {t.treePreview.capsulesFooter}
         </span>
         <span className="inline-flex items-center gap-1 text-emerald-300/90">
           <ShieldCheck className="w-3.5 h-3.5" />
-          Guardião da Chave
+          {t.treePreview.guardianFooter}
         </span>
       </div>
     </div>

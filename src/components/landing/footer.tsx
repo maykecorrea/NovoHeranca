@@ -1,8 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
+import { useHomeLocale } from "@/context/home-locale-context";
 
 export function LandingFooter() {
   const year = new Date().getFullYear();
+  const { t } = useHomeLocale();
 
   return (
     <footer className="bg-card/50 border-t border-border/60 py-12 md:py-16">
@@ -13,18 +17,17 @@ export function LandingFooter() {
             <Link href="/" className="inline-flex items-center gap-2.5">
               <Image
                 src="/img/logo1.png"
-                alt="Minha Herança Digital"
+                alt={t.header.brandName}
                 width={34}
                 height={34}
                 className="w-8 h-8 object-contain"
               />
               <span className="font-bold text-base tracking-tight text-foreground">
-                Minha Herança Digital
+                {t.header.brandName}
               </span>
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Preservando vozes, memórias, raízes familiares em 3D e o cuidado
-              de quem você ama com segurança ponta a ponta.
+              {t.footer.tagline}
             </p>
             <p className="text-xs text-muted-foreground/80">
               CNPJ: 51.144.507/0001-50
@@ -34,7 +37,7 @@ export function LandingFooter() {
           {/* Plataforma (SEO internal linking) */}
           <div>
             <h4 className="font-semibold text-sm text-foreground mb-3">
-              Plataforma &amp; Guias
+              {t.footer.platformHeading}
             </h4>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
@@ -42,7 +45,7 @@ export function LandingFooter() {
                   href="/avatar-digital"
                   className="hover:text-foreground transition-colors"
                 >
-                  Avatar Digital (Personalidade &amp; Voz)
+                  {t.footer.linkAvatar}
                 </Link>
               </li>
               <li>
@@ -50,7 +53,7 @@ export function LandingFooter() {
                   href="/arvore-genealogica-3d"
                   className="hover:text-foreground transition-colors"
                 >
-                  Árvore Genealógica 3D
+                  {t.footer.linkTree}
                 </Link>
               </li>
               <li>
@@ -58,7 +61,7 @@ export function LandingFooter() {
                   href="/cartas-para-o-futuro"
                   className="hover:text-foreground transition-colors"
                 >
-                  Cartas para o Futuro
+                  {t.footer.linkLetters}
                 </Link>
               </li>
               <li>
@@ -66,7 +69,7 @@ export function LandingFooter() {
                   href="/guias"
                   className="hover:text-foreground transition-colors"
                 >
-                  Guias de Herança Digital
+                  {t.footer.linkGuides}
                 </Link>
               </li>
               <li>
@@ -74,7 +77,7 @@ export function LandingFooter() {
                   href="/features"
                   className="hover:text-foreground transition-colors"
                 >
-                  Todos os Recursos
+                  {t.footer.linkFeatures}
                 </Link>
               </li>
               <li>
@@ -82,7 +85,7 @@ export function LandingFooter() {
                   href="/pricing"
                   className="hover:text-foreground transition-colors"
                 >
-                  Planos e Teste Grátis
+                  {t.footer.linkPricing}
                 </Link>
               </li>
             </ul>
@@ -90,14 +93,16 @@ export function LandingFooter() {
 
           {/* Legal */}
           <div>
-            <h4 className="font-semibold text-sm text-foreground mb-3">Legal</h4>
+            <h4 className="font-semibold text-sm text-foreground mb-3">
+              {t.footer.legalHeading}
+            </h4>
             <ul className="space-y-2.5 text-sm text-muted-foreground">
               <li>
                 <Link
                   href="/termos-de-uso"
                   className="hover:text-foreground transition-colors"
                 >
-                  Termos de Uso
+                  {t.footer.linkTerms}
                 </Link>
               </li>
               <li>
@@ -105,7 +110,7 @@ export function LandingFooter() {
                   href="/politica-de-privacidade"
                   className="hover:text-foreground transition-colors"
                 >
-                  Política de Privacidade (LGPD)
+                  {t.footer.linkPrivacy}
                 </Link>
               </li>
               <li>
@@ -113,7 +118,7 @@ export function LandingFooter() {
                   href="/politica-de-cookies"
                   className="hover:text-foreground transition-colors"
                 >
-                  Política de Cookies
+                  {t.footer.linkCookies}
                 </Link>
               </li>
               <li>
@@ -121,7 +126,7 @@ export function LandingFooter() {
                   href="/politica-de-reembolso"
                   className="hover:text-foreground transition-colors"
                 >
-                  Política de Reembolso
+                  {t.footer.linkRefund}
                 </Link>
               </li>
             </ul>
@@ -130,11 +135,11 @@ export function LandingFooter() {
           {/* Contato */}
           <div>
             <h4 className="font-semibold text-sm text-foreground mb-3">
-              Atendimento
+              {t.footer.supportHeading}
             </h4>
             <ul className="space-y-2.5 text-sm text-muted-foreground">
               <li>
-                E-mail:{" "}
+                {t.footer.emailLabel}:{" "}
                 <a
                   href="mailto:help@minhaherancadigital.com"
                   className="hover:text-foreground transition-colors"
@@ -159,7 +164,9 @@ export function LandingFooter() {
         </div>
 
         <div className="mt-10 pt-6 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-          <p>© {year} Minha Herança Digital. Todos os direitos reservados.</p>
+          <p>
+            © {year} {t.header.brandName}. {t.footer.rightsReserved}
+          </p>
           <p>
             <a
               href="https://www.mopia.com.br/agencia/"
@@ -167,7 +174,7 @@ export function LandingFooter() {
               rel="noopener noreferrer"
               className="hover:text-foreground transition-colors"
             >
-              Desenvolvido pela Agencia 1Day
+              {t.footer.developedBy}
             </a>
           </p>
         </div>
