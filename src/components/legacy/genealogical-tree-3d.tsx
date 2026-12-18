@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { BetaBadge } from '@/components/ui/beta-badge';
@@ -30,13 +32,32 @@ import {
 } from 'lucide-react';
 import {
   SIMULATION_GENEALOGICAL_FAMILY,
-  classifyGenealogicalTier,
   classifyGenerationTier,
-  computeGenealogicalCardPositions,
-  type CardPosition3D,
   type GenerationTierInfo,
 } from '@/lib/legacy/genealogy-utils';
 import type { UnifiedTreeMember } from '@/lib/types';
+import {
+  TREE_BACKDROP_Z,
+  TREE_SCALE,
+  TREE_TARGET_Z_MAX,
+  TREE_TARGET_Z_MIN,
+  TREE_WORLD_HEIGHT,
+  analyticCanopyShell,
+  placeFruitAnchors,
+  sampleCanopyFront,
+  type CanopyPoint,
+} from '@/components/legacy/tree-canopy';
+import {
+  createFruitFrame,
+  createFruitTemplate,
+  disposeFruitFrame,
+  disposeFruitTemplate,
+  evaluateFruitGrowth,
+  fruitHinge,
+  fruitYaw,
+  type FruitFrame,
+  type FruitTemplate,
+} from '@/components/legacy/tree-fruit-frame';
 
 interface GenealogicalTree3DProps {
   members: UnifiedTreeMember[];
@@ -48,16 +69,24 @@ interface GenealogicalTree3DProps {
 }
 
 type FruitEntry = {
-  mesh: THREE.Mesh;
+  frame: FruitFrame;
   member: UnifiedTreeMember;
   fruitIndex: number;
   baseX: number;
   baseY: number;
   baseZ: number;
+  phase: number;
   isHovered: boolean;
-  /** 0..1 eased hover amount (animated every frame so hover lift/scale never "pops") */
+  /** 0..1 eased hover amount */
   hoverMix: number;
+  /** 0..1 when this fruit is the focused close-up */
+  selectedMix: number;
   isGuardian: boolean;
+  size: number;
+  growStart: number;
+  growDelay: number;
+  photoReady: boolean;
+  photoMix: number;
 };
 
 type LineageEntry = {
@@ -107,20 +136,17 @@ const TREE_BASE_SCREEN_FRAC_PORTRAIT = 0.24;
 /** Fraction (from the bottom of /img/tree-park-bg.jpg) of the sunlit central meadow, between the two stone path bends */
 const MEADOW_ANCHOR_V = 0.195;
 const PARK_IMG_ASPECT = 1920 / 1080;
-const BACKDROP_Z = -14;
+const BACKDROP_Z = TREE_BACKDROP_Z;
 const BACKDROP_BLEED = 1.09;
-/** Portrait card plane size (must match createGenealogicalCardMesh) */
-const CARD_W = 5.5;
-const CARD_H = 3.45;
-/** Orbit pivot bounds: keep the explorer around the oak (never lost in the sky or the park edges) */
-const TARGET_Z_MIN = -1.5;
-const TARGET_Z_MAX = 2.6;
+/** Orbit pivot bounds: keep the explorer around the oak, including fruit close-ups on the front of the canopy */
+const TARGET_Z_MIN = TREE_TARGET_Z_MIN;
+const TARGET_Z_MAX = TREE_TARGET_Z_MAX;
 const TREE_PAN_HALF_X = 30;
 const TREE_PAN_MIN_Y = 0.5;
-const TREE_PAN_MAX_Y = 46;
-/** Camera never passes through the portrait cards (z≈2.3) */
-const CAMERA_Z_MIN = 5.4;
-const CAMERA_MIN_DISTANCE = 5;
+const TREE_PAN_MAX_Y = TREE_WORLD_HEIGHT + 2;
+/** Stay in front of the trunk while still allowing a close reading of a fruit */
+const CAMERA_Z_MIN = 6.5;
+const CAMERA_MIN_DISTANCE = 4.2;
 const ZOOM_SMOOTHING = 13;
 const AUTO_ROTATE_SPEED = 0.6;
 const SPARK_Z_MIN = -3.6;
@@ -154,650 +180,38 @@ function createFlyAnim(
   };
 }
 
-function drawRoundedRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + width - radius, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-  ctx.lineTo(x + width, y + height - radius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  ctx.lineTo(x + radius, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
 
-function drawCoverImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number
-) {
-  const imgRatio = img.naturalWidth / img.naturalHeight;
-  const targetRatio = w / h;
-  let sx = 0;
-  let sy = 0;
-  let sw = img.naturalWidth;
-  let sh = img.naturalHeight;
-  if (imgRatio > targetRatio) {
-    sw = img.naturalHeight * targetRatio;
-    sx = (img.naturalWidth - sw) / 2;
-  } else {
-    sh = img.naturalWidth / targetRatio;
-    sy = (img.naturalHeight - sh) / 2;
-  }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-}
-
-function drawMolduraCornerAccents(
-  ctx: CanvasRenderingContext2D,
-  ox: number,
-  oy: number,
-  w: number,
-  h: number,
-  inset: number,
-  armLen: number,
-  strokeColor: string
-) {
-  ctx.save();
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  const corners = [
-    [ox + inset, oy + inset, 1, 1],
-    [ox + w - inset, oy + inset, -1, 1],
-    [ox + inset, oy + h - inset, 1, -1],
-    [ox + w - inset, oy + h - inset, -1, -1],
-  ];
-  for (const [cx, cy, dx, dy] of corners) {
-    ctx.beginPath();
-    ctx.moveTo(cx + dx * armLen, cy);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx, cy + dy * armLen);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function buildPBRTextures() {
-  const wrapRepeat = (tex: THREE.CanvasTexture, rx: number, ry: number) => {
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(rx, ry);
-    return tex;
-  };
-
-  // 1. Bokeh glow
-  const bokehCanvas = document.createElement('canvas');
-  bokehCanvas.width = 128;
-  bokehCanvas.height = 128;
-  const bCtx = bokehCanvas.getContext('2d')!;
-  const bGrad = bCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
-  bGrad.addColorStop(0, 'rgba(255, 250, 235, 1)');
-  bGrad.addColorStop(0.25, 'rgba(245, 209, 148, 0.75)');
-  bGrad.addColorStop(0.6, 'rgba(217, 119, 6, 0.22)');
-  bGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  bCtx.fillStyle = bGrad;
-  bCtx.fillRect(0, 0, 128, 128);
-  const bokehTex = new THREE.CanvasTexture(bokehCanvas);
-  bokehTex.colorSpace = THREE.SRGBColorSpace;
-
-  // 2. Oak Bark Albedo + Bump
-  const barkW = 512;
-  const barkH = 512;
-  const albedoCanvas = document.createElement('canvas');
-  const bumpCanvas = document.createElement('canvas');
-  albedoCanvas.width = bumpCanvas.width = barkW;
-  albedoCanvas.height = bumpCanvas.height = barkH;
-  const aCtx = albedoCanvas.getContext('2d')!;
-  const hCtx = bumpCanvas.getContext('2d')!;
-
-  const baseGrad = aCtx.createLinearGradient(0, 0, 0, barkH);
-  baseGrad.addColorStop(0, '#7c5233');
-  baseGrad.addColorStop(0.5, '#6b4428');
-  baseGrad.addColorStop(1, '#7c5233');
-  aCtx.fillStyle = baseGrad;
-  aCtx.fillRect(0, 0, barkW, barkH);
-
-  hCtx.fillStyle = '#606060';
-  hCtx.fillRect(0, 0, barkW, barkH);
-
-  for (let i = 0; i < 450; i++) {
-    const x = (i / 450) * barkW + Math.sin(i * 11.7) * 5;
-    const width = 1.2 + (i % 5) * 1.1;
-    const isCrevice = i % 4 === 0;
-    aCtx.strokeStyle = isCrevice
-      ? 'rgba(46, 26, 13, 0.72)'
-      : i % 2 === 0
-        ? 'rgba(182, 130, 86, 0.62)'
-        : 'rgba(146, 98, 60, 0.56)';
-    aCtx.lineWidth = width;
-    aCtx.beginPath();
-
-    hCtx.strokeStyle = isCrevice ? 'rgba(20, 20, 20, 0.85)' : 'rgba(225, 225, 225, 0.6)';
-    hCtx.lineWidth = width;
-    hCtx.beginPath();
-
-    for (let y = -16; y <= barkH + 16; y += 24) {
-      const wave = Math.sin((y / barkH) * Math.PI * 4 + i * 0.5) * 5;
-      if (y === -16) {
-        aCtx.moveTo(x + wave, y);
-        hCtx.moveTo(x + wave, y);
-      } else {
-        aCtx.lineTo(x + wave, y);
-        hCtx.lineTo(x + wave, y);
-      }
-    }
-    aCtx.stroke();
-    hCtx.stroke();
-  }
-
-  const barkAlbedo = wrapRepeat(new THREE.CanvasTexture(albedoCanvas), 1, 1);
-  barkAlbedo.colorSpace = THREE.SRGBColorSpace;
-  const barkBump = wrapRepeat(new THREE.CanvasTexture(bumpCanvas), 1, 1);
-
-  // 3. Moss Carpet
-  const mossCanvas = document.createElement('canvas');
-  mossCanvas.width = 256;
-  mossCanvas.height = 256;
-  const msCtx = mossCanvas.getContext('2d')!;
-  msCtx.fillStyle = '#1d4d35';
-  msCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 500; i++) {
-    const mx = (i * 97.3) % 256;
-    const my = (i * 179.7) % 256;
-    const mr = 3 + (i % 6) * 1.8;
-    const tone = i % 5;
-    msCtx.fillStyle =
-      tone === 0
-        ? 'rgba(21, 128, 61, 0.68)'
-        : tone === 1
-          ? 'rgba(34, 197, 94, 0.45)'
-          : tone === 2
-            ? 'rgba(134, 239, 172, 0.28)'
-            : tone === 3
-              ? 'rgba(217, 119, 6, 0.30)'
-              : 'rgba(22, 101, 52, 0.72)';
-    msCtx.beginPath();
-    msCtx.arc(mx, my, mr, 0, Math.PI * 2);
-    msCtx.fill();
-  }
-  const mossAlbedo = wrapRepeat(new THREE.CanvasTexture(mossCanvas), 3, 3);
-  mossAlbedo.colorSpace = THREE.SRGBColorSpace;
-
-  // 4. Botanical Oak Foliage
-  const folCanvas = document.createElement('canvas');
-  const folBumpCanvas = document.createElement('canvas');
-  folCanvas.width = folBumpCanvas.width = 512;
-  folCanvas.height = folBumpCanvas.height = 512;
-  const fCtx2 = folCanvas.getContext('2d')!;
-  const fbCtx = folBumpCanvas.getContext('2d')!;
-
-  const fBaseGrad = fCtx2.createRadialGradient(256, 256, 60, 256, 256, 340);
-  fBaseGrad.addColorStop(0, '#164a32');
-  fBaseGrad.addColorStop(0.6, '#103825');
-  fBaseGrad.addColorStop(1, '#0b291b');
-  fCtx2.fillStyle = fBaseGrad;
-  fCtx2.fillRect(0, 0, 512, 512);
-
-  fbCtx.fillStyle = '#3a3a3a';
-  fbCtx.fillRect(0, 0, 512, 512);
-
-  const drawOakLeaf = (ctx: CanvasRenderingContext2D, sz: number) => {
-    ctx.beginPath();
-    ctx.moveTo(0, -sz);
-    ctx.bezierCurveTo(sz * 0.42, -sz * 0.75, sz * 0.52, -sz * 0.55, sz * 0.32, -sz * 0.4);
-    ctx.bezierCurveTo(sz * 0.62, -sz * 0.25, sz * 0.68, 0.05, sz * 0.38, 0.2);
-    ctx.bezierCurveTo(sz * 0.58, 0.42, sz * 0.44, 0.72, 0, sz);
-    ctx.bezierCurveTo(-sz * 0.44, 0.72, -sz * 0.58, 0.42, -sz * 0.38, 0.2);
-    ctx.bezierCurveTo(-sz * 0.68, 0.05, -sz * 0.62, -sz * 0.25, -sz * 0.32, -sz * 0.4);
-    ctx.bezierCurveTo(-sz * 0.52, -sz * 0.55, -sz * 0.42, -sz * 0.75, 0, -sz);
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  const leafColors = [
-    '#0d3b25',
-    '#14532d',
-    '#1b6b3a',
-    '#237a45',
-    '#2f8f53',
-    '#3f9d5a',
-    '#52a862',
-    '#79ad52',
-    '#c68a2b',
-  ];
-
-  for (let i = 0; i < 1100; i++) {
-    const lx = (i * 277.3) % 512;
-    const ly = (i * 449.1) % 512;
-    const ang = (i * 0.83) % (Math.PI * 2);
-    const sz = 10 + (i % 7) * 2.1;
-    const colIdx = (i + Math.floor(i / 11)) % leafColors.length;
-
-    fCtx2.save();
-    fCtx2.translate(lx, ly);
-    fCtx2.rotate(ang);
-    fCtx2.fillStyle = leafColors[colIdx];
-    drawOakLeaf(fCtx2, sz);
-    fCtx2.restore();
-
-    fbCtx.save();
-    fbCtx.translate(lx, ly);
-    fbCtx.rotate(ang);
-    fbCtx.fillStyle = colIdx >= 6 ? '#d0d0d0' : '#888888';
-    drawOakLeaf(fbCtx, sz * 0.95);
-    fbCtx.restore();
-  }
-
-  const foliageAlbedo = wrapRepeat(new THREE.CanvasTexture(folCanvas), 1.5, 1.5);
-  foliageAlbedo.colorSpace = THREE.SRGBColorSpace;
-  const foliageBump = wrapRepeat(new THREE.CanvasTexture(folBumpCanvas), 1.5, 1.5);
-
-  // 5. Feathered Botanical Oak Leaf Sprig Cluster (alpha-cutout for painterly outer canopy silhouette)
-  const sprigCanvas = document.createElement('canvas');
-  sprigCanvas.width = 512;
-  sprigCanvas.height = 512;
-  const sCtx = sprigCanvas.getContext('2d')!;
-  sCtx.clearRect(0, 0, 512, 512);
-
-  const sprigPalette = [
-    '#2f5224',
-    '#3e6b2c',
-    '#4f7d32',
-    '#66943c',
-    '#7da846',
-    '#9bb853',
-    '#c7b552',
-    '#dfb455',
-  ];
-  for (let i = 0; i < 28; i++) {
-    const ring = i < 10 ? 0.35 : 0.72;
-    const angle = (i / (i < 10 ? 10 : 18)) * Math.PI * 2 + (i % 3) * 0.22;
-    const dist = ring * (95 + ((i * 37) % 65));
-    const lx = 256 + Math.cos(angle) * dist;
-    const ly = 256 + Math.sin(angle) * dist;
-    const sz = 52 + (i % 5) * 10;
-    sCtx.save();
-    sCtx.translate(lx, ly);
-    sCtx.rotate(angle + Math.PI / 2 + Math.sin(i * 2.1) * 0.35);
-    const col = sprigPalette[(i + (lx < 260 && ly < 260 ? 3 : 0)) % sprigPalette.length];
-    sCtx.fillStyle = col;
-    drawOakLeaf(sCtx, sz);
-    // Subtle sunlit midrib vein
-    sCtx.strokeStyle = 'rgba(255, 240, 185, 0.24)';
-    sCtx.lineWidth = 2;
-    sCtx.beginPath();
-    sCtx.moveTo(0, sz * 0.75);
-    sCtx.lineTo(0, -sz * 0.75);
-    sCtx.stroke();
-    sCtx.restore();
-  }
-  const leafSprigTex = new THREE.CanvasTexture(sprigCanvas);
-  leafSprigTex.colorSpace = THREE.SRGBColorSpace;
-  leafSprigTex.anisotropy = 4;
-
-  // 6. Soft Sunlit Meadow Ground Contact Shadow (replaces artificial floating cylinder mound)
-  const shadowCanvas = document.createElement('canvas');
-  shadowCanvas.width = 512;
-  shadowCanvas.height = 512;
-  const shCtx = shadowCanvas.getContext('2d')!;
-  shCtx.clearRect(0, 0, 512, 512);
-  const shGrad = shCtx.createRadialGradient(256, 256, 24, 256, 256, 248);
-  shGrad.addColorStop(0, 'rgba(28, 42, 16, 0.68)');
-  shGrad.addColorStop(0.32, 'rgba(34, 52, 20, 0.48)');
-  shGrad.addColorStop(0.65, 'rgba(42, 64, 24, 0.18)');
-  shGrad.addColorStop(1, 'rgba(42, 64, 24, 0)');
-  shCtx.fillStyle = shGrad;
-  shCtx.fillRect(0, 0, 512, 512);
-  const groundShadowTex = new THREE.CanvasTexture(shadowCanvas);
-
-  return {
-    bokehTex,
-    barkAlbedo,
-    barkBump,
-    mossAlbedo,
-    foliageAlbedo,
-    foliageBump,
-    leafSprigTex,
-    groundShadowTex,
-  };
-}
-
-function buildSculptedBranchGeometry(
-  curve: THREE.CatmullRomCurve3,
-  radiusStart: number,
-  radiusEnd: number,
-  tubularSegments = 28,
-  radialSegments = 14,
-  fluteAmp = 0.06
-) {
-  const frames = curve.computeFrenetFrames(tubularSegments, false);
-  const vertices: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const vTemp = new THREE.Vector3();
-  const nTemp = new THREE.Vector3();
-
-  for (let i = 0; i <= tubularSegments; i++) {
-    const u = i / tubularSegments;
-    const point = curve.getPointAt(u);
-    const N = frames.normals[i];
-    const B = frames.binormals[i];
-    const baseRadius = radiusStart * Math.pow(1 - u, 0.82) + radiusEnd * Math.pow(u, 0.82);
-
-    for (let j = 0; j <= radialSegments; j++) {
-      const v = (j / radialSegments) * Math.PI * 2;
-      const flute = Math.sin(v * 6 + u * 6) * fluteAmp * (1 - u * 0.5);
-      const r = Math.max(0.012, baseRadius * (1 + flute));
-
-      const cosV = -Math.cos(v);
-      const sinV = Math.sin(v);
-
-      nTemp
-        .set(cosV * N.x + sinV * B.x, cosV * N.y + sinV * B.y, cosV * N.z + sinV * B.z)
-        .normalize();
-
-      vTemp.copy(point).addScaledVector(nTemp, r);
-      vertices.push(vTemp.x, vTemp.y, vTemp.z);
-      normals.push(nTemp.x, nTemp.y, nTemp.z);
-      uvs.push(j / radialSegments, u * 2.0);
-    }
-  }
-
-  for (let i = 0; i < tubularSegments; i++) {
-    for (let j = 0; j < radialSegments; j++) {
-      const a = i * (radialSegments + 1) + (j + 1);
-      const b = i * (radialSegments + 1) + j;
-      const c = (i + 1) * (radialSegments + 1) + j;
-      const d = (i + 1) * (radialSegments + 1) + (j + 1);
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function createGenealogicalCardMesh(
-  member: UnifiedTreeMember,
-  idx: number,
-  isGuardian: boolean,
-  pos: CardPosition3D
-) {
+function createBokehTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1280;
-  canvas.height = 800;
+  canvas.width = 128;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-
-  const tierInfo = pos.item?.tierInfo || classifyGenealogicalTier(member, isGuardian, idx);
-  const ox = 32;
-  const oy = 32;
-  const cardW = 1216;
-  const cardH = 736;
-  const cornerR = 48;
-
-  // Shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = 32;
-  ctx.shadowOffsetY = 16;
-  ctx.fillStyle = '#ffffff';
-  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
-  ctx.fill();
-  ctx.restore();
-
-  // Base ivory/emerald card
-  const bgGrad = ctx.createLinearGradient(ox, oy, ox, oy + cardH);
-  if (isGuardian) {
-    bgGrad.addColorStop(0, '#ffffff');
-    bgGrad.addColorStop(0.45, '#f4fbf7');
-    bgGrad.addColorStop(1, '#e3f6ec');
-  } else {
-    bgGrad.addColorStop(0, '#ffffff');
-    bgGrad.addColorStop(0.45, '#fdfbf7');
-    bgGrad.addColorStop(1, '#f6eee2');
-  }
-  ctx.fillStyle = bgGrad;
-  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
-  ctx.fill();
-
-  // Metallic gold / emerald bevel border
-  const goldGrad = ctx.createLinearGradient(ox, oy, ox + cardW, oy + cardH);
-  if (isGuardian) {
-    goldGrad.addColorStop(0, '#065f46');
-    goldGrad.addColorStop(0.25, '#059669');
-    goldGrad.addColorStop(0.5, '#6ee7b7');
-    goldGrad.addColorStop(0.75, '#10b981');
-    goldGrad.addColorStop(1, '#064e3b');
-  } else {
-    goldGrad.addColorStop(0, '#92400e');
-    goldGrad.addColorStop(0.25, '#d97706');
-    goldGrad.addColorStop(0.5, '#fef08a');
-    goldGrad.addColorStop(0.75, '#f59e0b');
-    goldGrad.addColorStop(1, '#78350f');
-  }
-
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = goldGrad;
-  drawRoundedRectPath(ctx, ox, oy, cardW, cardH, cornerR);
-  ctx.stroke();
-
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = isGuardian ? 'rgba(5, 150, 105, 0.55)' : 'rgba(180, 130, 60, 0.55)';
-  drawRoundedRectPath(ctx, ox + 16, oy + 16, cardW - 32, cardH - 32, cornerR - 12);
-  ctx.stroke();
-
-  drawMolduraCornerAccents(ctx, ox, oy, cardW, cardH, 22, 28, isGuardian ? '#10b981' : '#f59e0b');
-
-  // Square portrait frame
-  const photoX = ox + 44;
-  const photoY = oy + 44;
-  const photoSize = cardH - 88;
-  const photoCornerR = 36;
-
-  const renderPhotoContent = (sourceImg: HTMLImageElement | null = null) => {
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = '#000000';
-    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
-    ctx.clip();
-
-    if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
-      drawCoverImage(ctx, sourceImg, photoX, photoY, photoSize, photoSize);
-    } else {
-      const phGrad = ctx.createLinearGradient(photoX, photoY, photoX + photoSize, photoY + photoSize);
-      if (isGuardian) {
-        phGrad.addColorStop(0, '#047857');
-        phGrad.addColorStop(1, '#064e3b');
-      } else {
-        phGrad.addColorStop(0, '#d97706');
-        phGrad.addColorStop(1, '#92400e');
-      }
-      ctx.fillStyle = phGrad;
-      ctx.fillRect(photoX, photoY, photoSize, photoSize);
-
-      const rawName = (member.name || 'Membro').trim();
-      const nameParts = rawName.split(/\s+/);
-      const initials =
-        nameParts.length >= 2
-          ? (nameParts[0][0] + nameParts[1][0]).toUpperCase()
-          : rawName.slice(0, 2).toUpperCase();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 150px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(initials, photoX + photoSize / 2, photoY + photoSize / 2);
-    }
-    ctx.restore();
-
-    ctx.save();
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = goldGrad;
-    drawRoundedRectPath(ctx, photoX, photoY, photoSize, photoSize, photoCornerR);
-    ctx.stroke();
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    drawRoundedRectPath(ctx, photoX + 6, photoY + 6, photoSize - 12, photoSize - 12, photoCornerR - 6);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  renderPhotoContent(null);
-
-  // Right-side info column
-  const infoLeftX = photoX + photoSize + 44;
-  const infoWidth = ox + cardW - 36 - infoLeftX;
-
-  const pillY = oy + 56;
-  const pillH = 68;
-  const badgeText = (
-    isGuardian ? 'GUARDIÃO DA CHAVE' : member.relationship || tierInfo.badge || 'FAMÍLIA'
-  ).toUpperCase();
-  ctx.font = 'bold 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const pillW = Math.min(infoWidth, ctx.measureText(badgeText).width + 44);
-
-  ctx.fillStyle = isGuardian ? '#059669' : tierInfo.color || '#b45309';
-  drawRoundedRectPath(ctx, infoLeftX, pillY, pillW, pillH, 18);
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(badgeText, infoLeftX + 22, pillY + pillH / 2);
-
-  // Name
-  const rawName = (member.name || 'Membro da Família').trim();
-  let nameFontSize = 54;
-  ctx.font = `bold ${nameFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-  while (nameFontSize > 34 && ctx.measureText(rawName).width > infoWidth) {
-    nameFontSize -= 2;
-    ctx.font = `bold ${nameFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-  }
-  let displayName = rawName;
-  if (ctx.measureText(displayName).width > infoWidth) {
-    while (displayName.length > 4 && ctx.measureText(displayName + '...').width > infoWidth) {
-      displayName = displayName.slice(0, -1);
-    }
-    displayName += '...';
-  }
-
-  ctx.fillStyle = '#0f172a';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(displayName, infoLeftX, oy + 245);
-
-  // Age & relationship
-  ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  ctx.fillStyle = '#334155';
-  const ageDetail = member.age ? `${member.age} anos` : 'Vínculo Familiar';
-  const relDetail = member.relationship ? ` • ${member.relationship}` : '';
-  let metaLine = ageDetail + relDetail;
-  if (ctx.measureText(metaLine).width > infoWidth) metaLine = ageDetail;
-  ctx.fillText(metaLine, infoLeftX, oy + 370);
-
-  // Status badge
-  const statusY = oy + 460;
-  const statusH = 56;
-  const statusLabel = member.isDigitalRelative
-    ? 'Avatar Digital Ativo'
-    : isGuardian
-      ? 'Guardião do Legado'
-      : member.isRecipient
-        ? 'Herdeiro Digital'
-        : 'Memória Preservada';
-  ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const statusW = Math.min(infoWidth, ctx.measureText(statusLabel).width + 36);
-
-  ctx.fillStyle = member.isDigitalRelative ? 'rgba(16, 185, 129, 0.15)' : 'rgba(217, 119, 6, 0.14)';
-  ctx.strokeStyle = member.isDigitalRelative ? '#10b981' : '#d97706';
-  ctx.lineWidth = 2.5;
-  drawRoundedRectPath(ctx, infoLeftX, statusY, statusW, statusH, 16);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = member.isDigitalRelative ? '#065f46' : '#92400e';
-  ctx.fillText(statusLabel, infoLeftX + 18, statusY + statusH / 2);
-
-  // Minha Herança Digital seal
-  const sealY = oy + 580;
-  ctx.strokeStyle = 'rgba(180, 130, 60, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(infoLeftX, sealY);
-  ctx.lineTo(infoLeftX + infoWidth, sealY);
-  ctx.stroke();
-
-  ctx.font = 'italic 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  ctx.fillStyle = '#64748b';
-  ctx.fillText('Minha Herança Digital • Árvore', infoLeftX, sealY + 44);
-
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 250, 235, 1)');
+  grad.addColorStop(0.25, 'rgba(245, 209, 148, 0.75)');
+  grad.addColorStop(0.6, 'rgba(217, 119, 6, 0.22)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
+  return tex;
+}
 
-  if (member.avatarUrl && typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      renderPhotoContent(img);
-      tex.needsUpdate = true;
-    };
-    img.src = member.avatarUrl;
-  }
-
-  const cardGeo = new THREE.PlaneGeometry(CARD_W, CARD_H);
-  const cardMat = new THREE.MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    alphaTest: 0.15,
-    side: THREE.DoubleSide,
-    depthTest: true,
-    depthWrite: true,
-    fog: false,
-    toneMapped: false,
-  });
-
-  const mesh = new THREE.Mesh(cardGeo, cardMat);
-  mesh.renderOrder = 999;
-  mesh.position.set(pos.x, pos.y, pos.z);
-  mesh.userData = {
-    member,
-    fruitIndex: idx,
-    baseX: pos.x,
-    baseY: pos.y,
-    baseZ: pos.z,
-    isGuardian,
-  };
-
-  return { mesh, tex };
+function createGroundShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 512);
+  const grad = ctx.createRadialGradient(256, 256, 24, 256, 256, 248);
+  grad.addColorStop(0, 'rgba(28, 42, 16, 0.68)');
+  grad.addColorStop(0.32, 'rgba(34, 52, 20, 0.48)');
+  grad.addColorStop(0.65, 'rgba(42, 64, 24, 0.18)');
+  grad.addColorStop(1, 'rgba(42, 64, 24, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+  return new THREE.CanvasTexture(canvas);
 }
 
 export function GenealogicalTree3D({
@@ -822,6 +236,7 @@ export function GenealogicalTree3D({
   const [fioSurgeKey, setFioSurgeKey] = useState(0);
   const [autoRotateOn, setAutoRotateOn] = useState(false);
   const [showGestureHint, setShowGestureHint] = useState(true);
+  const [treeEpoch, setTreeEpoch] = useState(0);
 
   // Refs for Three.js scene objects
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -830,8 +245,11 @@ export function GenealogicalTree3D({
   const controlsRef = useRef<OrbitControls | null>(null);
   const canopyGroupRef = useRef<THREE.Group | null>(null);
   const soulNetworkGroupRef = useRef<THREE.Group | null>(null);
-  const soulWebLinesRef = useRef<THREE.LineSegments | null>(null);
   const fruitsRef = useRef<FruitEntry[]>([]);
+  const canopyFieldRef = useRef<CanopyPoint[] | null>(null);
+  const fruitTemplateRef = useRef<FruitTemplate | null>(null);
+  const grownFruitIdsRef = useRef<Set<string>>(new Set());
+  const anisotropyRef = useRef(4);
   const flyAnimRef = useRef<FlyAnim | null>(null);
   const activeFruitIndexRef = useRef<number | null>(null);
   const sceneApiRef = useRef<TreeSceneApi | null>(null);
@@ -984,7 +402,7 @@ export function GenealogicalTree3D({
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     if ('environmentIntensity' in scene) {
-      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.28;
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.5;
     }
 
     // 3D Park Scenic Backdrop placed inside the WebGL scene behind the oak so zooming, panning,
@@ -1103,69 +521,19 @@ export function GenealogicalTree3D({
     foliageBacklight.position.set(-26, 30, -28);
     scene.add(foliageBacklight);
 
-    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 1.7, 58, 0.7);
-    goldenCanopyLight.position.set(-4, 20.0, 7.5);
+    const goldenCanopyLight = new THREE.PointLight(0xfbbf24, 1.55, 78, 0.7);
+    goldenCanopyLight.position.set(-3, TREE_WORLD_HEIGHT * 0.62, 10);
     scene.add(goldenCanopyLight);
 
-    const heartCoreLight = new THREE.PointLight(0xf59e0b, 1.45, 44, 0.7);
-    heartCoreLight.position.set(-2, 8.0, 6.0);
+    const heartCoreLight = new THREE.PointLight(0xf59e0b, 1.25, 64, 0.7);
+    heartCoreLight.position.set(0, TREE_WORLD_HEIGHT * 0.22, 8);
     scene.add(heartCoreLight);
 
-    // Build Procedural Oak Tree with instant canvas fallback + crisp 1K painterly PBR textures
-    const pbr = buildPBRTextures();
+    // PBR oak (Draco) anchored with its root flare on y = 0, plus the fruit layer.
+    const bokehTex = createBokehTexture();
+    const groundShadowTex = createGroundShadowTexture();
     const treeGroup = new THREE.Group();
 
-    const barkMat = new THREE.MeshStandardMaterial({
-      map: pbr.barkAlbedo,
-      bumpMap: pbr.barkBump,
-      bumpScale: 0.28,
-      color: 0xd4a47b,
-      roughness: 0.86,
-      metalness: 0.02,
-      emissive: 0x221206,
-      emissiveIntensity: 0.14,
-      side: THREE.DoubleSide,
-    });
-    const sunlitFoliageMat = new THREE.MeshStandardMaterial({
-      map: pbr.foliageAlbedo,
-      bumpMap: pbr.foliageBump,
-      bumpScale: 0.2,
-      color: 0xb4ce76,
-      roughness: 0.74,
-      metalness: 0.02,
-      emissive: 0x1a280a,
-      emissiveIntensity: 0.08,
-    });
-    const deepFoliageMat = new THREE.MeshStandardMaterial({
-      map: pbr.foliageAlbedo,
-      bumpMap: pbr.foliageBump,
-      bumpScale: 0.18,
-      color: 0x5d8442,
-      roughness: 0.86,
-      metalness: 0.02,
-      emissive: 0x0e1c0a,
-      emissiveIntensity: 0.07,
-    });
-    const oliveFoliageMat = new THREE.MeshStandardMaterial({
-      map: pbr.foliageAlbedo,
-      bumpMap: pbr.foliageBump,
-      bumpScale: 0.18,
-      color: 0xd6d27a,
-      roughness: 0.7,
-      metalness: 0.02,
-      emissive: 0x242609,
-      emissiveIntensity: 0.09,
-    });
-    const goldenAcornMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      roughness: 0.24,
-      metalness: 0.78,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.5,
-    });
-    const acornCapMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.84, metalness: 0.04 });
-
-    // Upgrade bark & foliage materials with our custom 1K painterly PBR textures matching the park art style
     const texLoader = new THREE.TextureLoader();
     const loadedExternalTextures: THREE.Texture[] = [];
     let isDisposed = false;
@@ -1195,280 +563,112 @@ export function GenealogicalTree3D({
       () => {}
     );
 
-    const applyLoadedTex = (
-      url: string,
-      rx: number,
-      ry: number,
-      isSRGB: boolean,
-      onReady: (t: THREE.Texture) => void
-    ) => {
-      texLoader.load(
-        url,
-        (t) => {
-          if (isDisposed) {
-            t.dispose();
-            return;
-          }
-          t.wrapS = THREE.RepeatWrapping;
-          t.wrapT = THREE.RepeatWrapping;
-          t.repeat.set(rx, ry);
-          t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-          if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
-          t.needsUpdate = true;
-          loadedExternalTextures.push(t);
-          onReady(t);
-        },
-        undefined,
-        () => {}
-      );
-    };
-
-    applyLoadedTex('/textures/oak-bark-albedo.jpg', 1.2, 2.8, true, (t) => {
-      barkMat.map = t;
-      barkMat.color.setHex(0xe8ccb0);
-      barkMat.needsUpdate = true;
-    });
-    applyLoadedTex('/textures/oak-bark-bump.jpg', 1.2, 2.8, false, (t) => {
-      barkMat.bumpMap = t;
-      barkMat.needsUpdate = true;
-    });
-    applyLoadedTex('/textures/oak-foliage-albedo.jpg', 1.8, 1.8, true, (t) => {
-      sunlitFoliageMat.map = t;
-      sunlitFoliageMat.color.setHex(0xcae08f);
-      sunlitFoliageMat.needsUpdate = true;
-      deepFoliageMat.map = t;
-      deepFoliageMat.color.setHex(0x769954);
-      deepFoliageMat.needsUpdate = true;
-      oliveFoliageMat.map = t;
-      oliveFoliageMat.color.setHex(0xebd98d);
-      oliveFoliageMat.needsUpdate = true;
-    });
-    applyLoadedTex('/textures/oak-foliage-bump.jpg', 1.8, 1.8, false, (t) => {
-      sunlitFoliageMat.bumpMap = t;
-      deepFoliageMat.bumpMap = t;
-      oliveFoliageMat.bumpMap = t;
-      sunlitFoliageMat.needsUpdate = true;
-      deepFoliageMat.needsUpdate = true;
-      oliveFoliageMat.needsUpdate = true;
-    });
-
-    // Soft Sunlit Meadow Ground Contact Shadow (angled slightly toward the eye-level camera so the oak sits visibly grounded in the grass)
-    const groundShadowGeo = new THREE.PlaneGeometry(34, 13);
+    const groundShadowGeo = new THREE.PlaneGeometry(TREE_WORLD_HEIGHT * 0.7, TREE_WORLD_HEIGHT * 0.28);
     const groundShadowMat = new THREE.MeshBasicMaterial({
-      map: pbr.groundShadowTex,
+      map: groundShadowTex,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.82,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const groundShadowMesh = new THREE.Mesh(groundShadowGeo, groundShadowMat);
     groundShadowMesh.rotation.x = -Math.PI / 2 + 0.22;
-    groundShadowMesh.position.set(2.4, -0.55, -0.8);
+    groundShadowMesh.position.set(0.4, 0.04, 0.85);
     treeGroup.add(groundShadowMesh);
 
-    // Secondary tight root-anchor contact shadow directly under trunk flare
-    const coreShadowGeo = new THREE.PlaneGeometry(18, 6.8);
+    const coreShadowGeo = new THREE.PlaneGeometry(TREE_WORLD_HEIGHT * 0.34, TREE_WORLD_HEIGHT * 0.14);
     const coreShadowMat = new THREE.MeshBasicMaterial({
-      map: pbr.groundShadowTex,
+      map: groundShadowTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.88,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const coreShadowMesh = new THREE.Mesh(coreShadowGeo, coreShadowMat);
     coreShadowMesh.rotation.x = -Math.PI / 2 + 0.22;
-    coreShadowMesh.position.set(0.4, -0.42, -0.55);
+    coreShadowMesh.position.set(0.15, 0.06, 0.55);
     treeGroup.add(coreShadowMesh);
-
-    // Roots flaring smoothly into the sunlit meadow grass
-    const rootPoints: number[][][] = [
-      [[-0.4, 2.2, -0.2], [-2.2, 0.9, 0.3], [-5.0, 0.15, 0.7], [-8.0, -0.35, 1.0]],
-      [[-0.6, 1.8, 0.3], [-2.0, 0.7, 1.4], [-4.2, 0.08, 2.2], [-6.2, -0.32, 2.6]],
-      [[-0.5, 1.9, -0.5], [-2.6, 0.75, -1.2], [-5.4, 0.12, -1.8], [-7.8, -0.32, -2.1]],
-      [[-0.3, 1.4, 0.5], [-1.4, 0.45, 1.7], [-3.1, -0.1, 2.4]],
-      [[0.4, 2.2, -0.2], [2.2, 0.9, 0.3], [5.0, 0.15, 0.7], [8.0, -0.35, 1.0]],
-      [[0.6, 1.8, 0.3], [2.0, 0.7, 1.4], [4.2, 0.08, 2.2], [6.2, -0.32, 2.6]],
-      [[0.5, 1.9, -0.5], [2.6, 0.75, -1.2], [5.4, 0.12, -1.8], [7.8, -0.32, -2.1]],
-      [[0.3, 1.4, 0.5], [1.4, 0.45, 1.7], [3.1, -0.1, 2.4]],
-    ];
-    rootPoints.forEach((pts) => {
-      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-      treeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, 0.58, 0.07, 20, 12, 0.08), barkMat));
-    });
 
     const livingTreeGroup = new THREE.Group();
     treeGroup.add(livingTreeGroup);
 
-    // Master trunk & scaffold pillars
-    const trunkCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.35, -0.55),
-      new THREE.Vector3(-0.18, 2.8, -0.7),
-      new THREE.Vector3(0.22, 6.8, -0.85),
-      new THREE.Vector3(-0.12, 11.8, -0.95),
-      new THREE.Vector3(0.15, 18.0, -1.0),
-      new THREE.Vector3(-0.1, 26.0, -1.02),
-      new THREE.Vector3(0.05, 33.5, -1.05),
-      new THREE.Vector3(0, 39.5, -1.08),
-    ]);
-    const trunkMesh = new THREE.Mesh(buildSculptedBranchGeometry(trunkCurve, 1.8, 0.28, 40, 18, 0.08), barkMat);
-    livingTreeGroup.add(trunkMesh);
+    const fruitsGroup = new THREE.Group();
+    livingTreeGroup.add(fruitsGroup);
+    soulNetworkGroupRef.current = fruitsGroup;
+    canopyGroupRef.current = livingTreeGroup;
 
-    const boughSpecs: Array<{ pts: number[][]; r0: number; r1: number }> = [
-      { pts: [[-0.1, 2.4, -0.65], [-0.4, 4.4, -0.75], [-1.8, 6.8, -0.85], [-4.8, 9.8, -0.95], [-8.8, 13.2, -1.0], [-13.8, 16.8, -1.05]], r0: 1.08, r1: 0.24 },
-      { pts: [[0.1, 2.4, -0.65], [0.4, 4.4, -0.75], [1.8, 6.8, -0.85], [4.8, 9.8, -0.95], [8.8, 13.2, -1.0], [13.8, 16.8, -1.05]], r0: 1.08, r1: 0.24 },
-      { pts: [[-0.15, 3.6, -0.35], [-0.8, 5.0, -0.45], [-3.2, 6.4, -0.55], [-8.8, 7.6, -0.68], [-15.8, 8.6, -0.78], [-22.0, 9.6, -0.85]], r0: 0.52, r1: 0.09 },
-      { pts: [[0.15, 3.6, -0.35], [0.8, 5.0, -0.45], [3.2, 6.4, -0.55], [8.8, 7.6, -0.68], [15.8, 8.6, -0.78], [22.0, 9.6, -0.85]], r0: 0.52, r1: 0.09 },
-      { pts: [[-4.8, 9.8, -0.68], [-7.0, 11.5, -0.75], [-13.2, 13.3, -0.82], [-19.5, 15.0, -0.88], [-25.0, 16.8, -0.94]], r0: 0.44, r1: 0.08 },
-      { pts: [[4.8, 9.8, -0.68], [7.0, 11.5, -0.75], [13.2, 13.3, -0.82], [19.5, 15.0, -0.88], [25.0, 16.8, -0.94]], r0: 0.44, r1: 0.08 },
-      { pts: [[-8.8, 13.2, -0.8], [-11.5, 15.4, -0.85], [-17.0, 17.6, -0.9], [-23.5, 20.2, -0.96]], r0: 0.36, r1: 0.06 },
-      { pts: [[8.8, 13.2, -0.8], [11.5, 15.4, -0.85], [17.0, 17.6, -0.9], [23.5, 20.2, -0.96]], r0: 0.36, r1: 0.06 },
-      { pts: [[-0.05, 18.0, -0.82], [-0.8, 20.5, -0.85], [-5.0, 23.2, -0.9], [-12.5, 25.5, -0.94], [-20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
-      { pts: [[0.05, 18.0, -0.82], [0.8, 20.5, -0.85], [5.0, 23.2, -0.9], [12.5, 25.5, -0.94], [20.5, 27.2, -0.97]], r0: 0.3, r1: 0.05 },
-      { pts: [[-0.1, 23.5, -0.86], [-0.8, 26.0, -0.9], [-4.8, 29.0, -0.93], [-11.0, 32.8, -0.96]], r0: 0.25, r1: 0.04 },
-      { pts: [[0.1, 23.5, -0.86], [0.8, 26.0, -0.9], [4.8, 29.0, -0.93], [11.0, 32.8, -0.96]], r0: 0.25, r1: 0.04 },
-      { pts: [[0, 29.0, -0.9], [-0.6, 32.5, -0.92], [-3.2, 36.5, -0.95], [-6.8, 41.0, -0.97]], r0: 0.23, r1: 0.04 },
-      { pts: [[0, 29.0, -0.9], [0.6, 32.5, -0.92], [3.2, 36.5, -0.95], [6.8, 41.0, -0.97]], r0: 0.23, r1: 0.04 },
-    ];
-    boughSpecs.forEach((spec) => {
-      const curve = new THREE.CatmullRomCurve3(spec.pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-      livingTreeGroup.add(new THREE.Mesh(buildSculptedBranchGeometry(curve, spec.r0, spec.r1, 22, 10, 0.05), barkMat));
-    });
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('/draco/');
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
 
-    // Multi-tier foliage canopy (warm sunlit left crown + deeper shaded right canopy matching park sun)
-    const canopyGroup = new THREE.Group();
-    canopyGroupRef.current = canopyGroup;
+    const releaseLoadedModel = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry?.dispose();
+        const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (!material) return;
+        (Array.isArray(material) ? material : [material]).forEach((m) => {
+          Object.values(m).forEach((value) => {
+            if (value instanceof THREE.Texture) value.dispose();
+          });
+          m.dispose();
+        });
+      });
+    };
 
-    const foliageDomes: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
-      { x: -20.5, y: 9.8, z: -1.1, r: 4.5, mat: oliveFoliageMat }, { x: 20.5, y: 9.8, z: -1.1, r: 4.5, mat: deepFoliageMat },
-      { x: -13.5, y: 9.4, z: -1.25, r: 5.0, mat: sunlitFoliageMat }, { x: 13.5, y: 9.4, z: -1.25, r: 5.0, mat: deepFoliageMat },
-      { x: -7.2, y: 10.2, z: -1.45, r: 4.6, mat: sunlitFoliageMat }, { x: 7.2, y: 10.2, z: -1.45, r: 4.6, mat: deepFoliageMat },
-
-      { x: -23.5, y: 13.2, z: -1.25, r: 4.8, mat: oliveFoliageMat }, { x: 23.5, y: 13.2, z: -1.25, r: 4.8, mat: deepFoliageMat },
-      { x: -16, y: 12.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat }, { x: 16, y: 12.6, z: -1.0, r: 5.2, mat: sunlitFoliageMat },
-      { x: -8, y: 12.4, z: -1.25, r: 5.4, mat: sunlitFoliageMat }, { x: 8, y: 12.4, z: -1.25, r: 5.4, mat: deepFoliageMat },
-      { x: 0, y: 13.0, z: -1.55, r: 5.4, mat: deepFoliageMat },
-
-      { x: -25, y: 16.8, z: -1.3, r: 5.0, mat: oliveFoliageMat }, { x: 25, y: 16.8, z: -1.3, r: 5.0, mat: deepFoliageMat },
-      { x: -17, y: 16.2, z: -1.05, r: 5.5, mat: oliveFoliageMat }, { x: 17, y: 16.2, z: -1.05, r: 5.5, mat: sunlitFoliageMat },
-      { x: -8.5, y: 16.0, z: -1.2, r: 5.6, mat: sunlitFoliageMat }, { x: 8.5, y: 16.0, z: -1.2, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 15.8, z: -1.35, r: 5.8, mat: deepFoliageMat },
-
-      { x: -24, y: 21.4, z: -1.2, r: 4.8, mat: oliveFoliageMat }, { x: 24, y: 21.4, z: -1.2, r: 4.8, mat: sunlitFoliageMat },
-      { x: -15.5, y: 20.8, z: -0.95, r: 5.4, mat: oliveFoliageMat }, { x: 15.5, y: 20.8, z: -0.95, r: 5.4, mat: sunlitFoliageMat },
-      { x: -7, y: 20.2, z: -1.15, r: 5.6, mat: sunlitFoliageMat }, { x: 7, y: 20.2, z: -1.15, r: 5.6, mat: deepFoliageMat },
-      { x: 0, y: 20.1, z: -1.0, r: 5.8, mat: sunlitFoliageMat },
-
-      { x: -20, y: 25.8, z: -1.15, r: 4.6, mat: oliveFoliageMat }, { x: 20, y: 25.8, z: -1.15, r: 4.6, mat: sunlitFoliageMat },
-      { x: -12, y: 25.2, z: -0.95, r: 5.2, mat: oliveFoliageMat }, { x: 12, y: 25.2, z: -0.95, r: 5.2, mat: sunlitFoliageMat },
-      { x: -5, y: 24.8, z: -1.15, r: 5.4, mat: sunlitFoliageMat }, { x: 5, y: 24.8, z: -1.15, r: 5.4, mat: deepFoliageMat },
-      { x: 0, y: 24.8, z: -1.1, r: 5.6, mat: deepFoliageMat },
-
-      { x: -16, y: 31.0, z: -1.05, r: 4.8, mat: oliveFoliageMat }, { x: 16, y: 31.0, z: -1.05, r: 4.8, mat: sunlitFoliageMat },
-      { x: -8, y: 31.4, z: -0.9, r: 5.2, mat: oliveFoliageMat }, { x: 8, y: 31.4, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 32.2, z: -0.85, r: 5.4, mat: sunlitFoliageMat },
-
-      { x: -12, y: 36.4, z: -1.0, r: 5.0, mat: oliveFoliageMat }, { x: 12, y: 36.4, z: -1.0, r: 5.0, mat: sunlitFoliageMat },
-      { x: -5.5, y: 37.2, z: -0.92, r: 5.4, mat: oliveFoliageMat }, { x: 5.5, y: 37.2, z: -0.92, r: 5.4, mat: sunlitFoliageMat },
-      { x: 0, y: 38.0, z: -1.05, r: 5.8, mat: sunlitFoliageMat },
-
-      { x: -8.5, y: 41.5, z: -1.0, r: 4.8, mat: oliveFoliageMat }, { x: 8.5, y: 41.5, z: -1.0, r: 4.8, mat: sunlitFoliageMat },
-      { x: -4.0, y: 42.6, z: -0.9, r: 5.2, mat: oliveFoliageMat }, { x: 4.0, y: 42.6, z: -0.9, r: 5.2, mat: sunlitFoliageMat },
-      { x: 0, y: 43.6, z: -0.85, r: 5.6, mat: oliveFoliageMat },
-    ];
-
-    foliageDomes.forEach((d, idx) => {
-      const geo = new THREE.SphereGeometry(d.r, 24, 18);
-      const p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const vx = p.getX(i);
-        const vy = p.getY(i);
-        const vz = p.getZ(i);
-        const wave =
-          1.0 +
-          Math.sin(vx * 0.72 + idx * 1.3) * Math.cos(vy * 0.72 + vz * 0.65) * 0.12 +
-          Math.sin(vx * 1.9 + vy * 1.5) * Math.sin(vz * 1.9 + idx) * 0.055;
-        p.setXYZ(i, vx * wave, vy * wave * 0.88, vz * wave);
+    gltfLoader.load(
+      '/models/arvore-genealogica.glb',
+      (gltf) => {
+        if (isDisposed) {
+          releaseLoadedModel(gltf.scene);
+          return;
+        }
+        const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        anisotropyRef.current = maxAniso;
+        gltf.scene.scale.setScalar(TREE_SCALE);
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          mats.forEach((mat) => {
+            const std = mat as THREE.MeshStandardMaterial;
+            if (std.map) {
+              std.map.colorSpace = THREE.SRGBColorSpace;
+              std.map.anisotropy = maxAniso;
+              std.map.needsUpdate = true;
+            }
+            if (std.normalMap) std.normalMap.anisotropy = Math.min(4, maxAniso);
+            std.envMapIntensity = 0.95;
+            std.needsUpdate = true;
+          });
+          if (mesh.geometry && !canopyFieldRef.current) {
+            try {
+              canopyFieldRef.current = sampleCanopyFront(mesh.geometry);
+            } catch (error) {
+              console.error('Falha ao mapear a copa', error);
+              canopyFieldRef.current = analyticCanopyShell();
+            }
+          }
+        });
+        if (!canopyFieldRef.current) canopyFieldRef.current = analyticCanopyShell();
+        livingTreeGroup.add(gltf.scene);
+        if (!fruitTemplateRef.current) fruitTemplateRef.current = createFruitTemplate();
+        setTreeEpoch((n) => n + 1);
+      },
+      undefined,
+      (error) => {
+        console.error('Falha ao carregar a árvore genealógica', error);
+        if (isDisposed) return;
+        canopyFieldRef.current = analyticCanopyShell();
+        if (!fruitTemplateRef.current) fruitTemplateRef.current = createFruitTemplate();
+        setTreeEpoch((n) => n + 1);
       }
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, d.mat);
-      const depthJitter = ((idx % 5) - 2) * 0.38;
-      m.position.set(d.x, d.y, d.z - 0.95 + depthJitter);
-      m.scale.set(1.06, 0.88, 0.56);
-      canopyGroup.add(m);
-    });
+    );
 
-    // Feathered Painterly Oak-Leaf Fronds (InstancedMesh) wrapping canopy edges so silhouette looks organic & leafy
-    const sprigGeo = new THREE.PlaneGeometry(5.8, 5.8);
-    const sprigMat = new THREE.MeshStandardMaterial({
-      map: pbr.leafSprigTex,
-      alphaTest: 0.34,
-      transparent: false,
-      roughness: 0.78,
-      metalness: 0.02,
-      side: THREE.DoubleSide,
-    });
-    const sprigsPerDome = 7;
-    const totalSprigs = foliageDomes.length * sprigsPerDome;
-    const sprigMesh = new THREE.InstancedMesh(sprigGeo, sprigMat, totalSprigs);
-    const dummy = new THREE.Object3D();
-    const instColor = new THREE.Color();
-    let sprigIdx = 0;
-
-    foliageDomes.forEach((d, dIdx) => {
-      for (let j = 0; j < sprigsPerDome; j++) {
-        const seed = dIdx * 13.7 + j * 4.3;
-        const theta = (j / sprigsPerDome) * Math.PI * 2 + (dIdx % 4) * 0.45;
-        const radial = d.r * (0.72 + ((dIdx + j) % 3) * 0.16);
-        const sx = d.x + Math.cos(theta) * radial * 1.04;
-        const sy = d.y + Math.sin(theta) * radial * 0.84;
-        const sz = d.z - 0.6 + Math.sin(seed) * 1.35;
-
-        dummy.position.set(sx, sy, sz);
-        dummy.rotation.set(
-          Math.sin(seed * 0.9) * 0.25,
-          Math.cos(seed * 1.1) * 0.32,
-          theta + Math.sin(seed) * 0.5
-        );
-        const scale = 0.72 + ((dIdx * 3 + j) % 5) * 0.12;
-        dummy.scale.set(scale, scale, 1);
-        dummy.updateMatrix();
-        sprigMesh.setMatrixAt(sprigIdx, dummy.matrix);
-
-        // Upper-left sun-facing fronds catch warm golden sunset light; lower-right fronds stay rich shaded forest green
-        const sunFactor = Math.max(0, Math.min(1, (-sx / 30 + (sy - 14) / 34) * 0.5 + 0.5));
-        instColor.setRGB(
-          0.56 + sunFactor * 0.44,
-          0.68 + sunFactor * 0.3,
-          0.38 + sunFactor * 0.16
-        );
-        sprigMesh.setColorAt(sprigIdx, instColor);
-        sprigIdx++;
-      }
-    });
-    sprigMesh.instanceMatrix.needsUpdate = true;
-    if (sprigMesh.instanceColor) sprigMesh.instanceColor.needsUpdate = true;
-    canopyGroup.add(sprigMesh);
-
-    // Golden acorns (one shared geometry pair for all of them)
-    const acornCoords = [
-      [-7.5, 9.8], [7.5, 9.8], [-13.5, 10.2], [13.5, 10.2], [-9.5, 12.2], [9.5, 12.2],
-      [-15.5, 13.8], [15.5, 13.8], [-6.5, 15.8], [6.5, 15.8], [-11.5, 18.5], [11.5, 18.5],
-      [-8.0, 22.0], [8.0, 22.0], [-7.0, 31.5], [7.0, 31.5], [-3.5, 36.8], [3.5, 36.8], [0, 39.8],
-    ];
-    const acornBodyGeo = new THREE.SphereGeometry(0.24, 12, 10);
-    acornBodyGeo.scale(1.0, 1.4, 1.0);
-    const acornCapGeo = new THREE.CylinderGeometry(0.27, 0.16, 0.15, 12);
-    acornCoords.forEach(([ax, ay]) => {
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(acornBodyGeo, goldenAcornMat));
-      const cap = new THREE.Mesh(acornCapGeo, acornCapMat);
-      cap.position.y = 0.22;
-      g.add(cap);
-      g.position.set(ax, ay, -0.32);
-      canopyGroup.add(g);
-    });
-
-    livingTreeGroup.add(canopyGroup);
     scene.add(treeGroup);
 
     // Warm Golden-Hour Sunlight Pollen Motes floating gently up through the crown.
@@ -1481,10 +681,10 @@ export function GenealogicalTree3D({
     const sparkSpeed = new Float32Array(sparkCount);
     const sparkPhase = new Float32Array(sparkCount);
     for (let i = 0; i < sparkCount; i++) {
-      const r = 3 + Math.random() * 24;
+      const r = 2 + Math.random() * (TREE_WORLD_HEIGHT * 0.46);
       const side = Math.random() < 0.5 ? -1 : 1;
       sparkPos[i * 3] = side * r;
-      sparkPos[i * 3 + 1] = 0.6 + Math.random() * 45;
+      sparkPos[i * 3 + 1] = 0.8 + Math.random() * (TREE_WORLD_HEIGHT - 1.2);
       sparkPos[i * 3 + 2] = SPARK_Z_MIN + Math.random() * (SPARK_Z_MAX - SPARK_Z_MIN);
       sparkSpeed[i] = 0.35 + Math.random() * 0.7;
       sparkPhase[i] = Math.random() * Math.PI * 2;
@@ -1504,7 +704,7 @@ export function GenealogicalTree3D({
       sparkGeo,
       new THREE.PointsMaterial({
         size: 0.48,
-        map: pbr.bokehTex,
+        map: bokehTex,
         vertexColors: true,
         transparent: true,
         opacity: 0.6,
@@ -1514,11 +714,6 @@ export function GenealogicalTree3D({
     );
     sparksSystem.frustumCulled = false;
     scene.add(sparksSystem);
-
-    // Soul network group (holds cards + filaments)
-    const soulNetworkGroup = new THREE.Group();
-    canopyGroup.add(soulNetworkGroup);
-    soulNetworkGroupRef.current = soulNetworkGroup;
 
     // ---------------------------------------------------------------------------------------------
     // Camera rig constraints — single source of truth used by drag/pinch, wheel zoom, fly-to,
@@ -1609,12 +804,14 @@ export function GenealogicalTree3D({
      */
     const getFruitView = (fruitIndex: number): CameraView | null => {
       const fruit = fruitsRef.current[fruitIndex];
-      if (!fruit || !fruit.mesh.parent) return null;
-      fruit.mesh.parent.updateWorldMatrix(true, false);
-      const cardWorld = fruit.mesh.parent.localToWorld(new THREE.Vector3(fruit.baseX, fruit.baseY, fruit.baseZ));
+      const parent = soulNetworkGroupRef.current;
+      if (!fruit || !parent) return null;
+      parent.updateWorldMatrix(true, false);
+      const cardWorld = parent.localToWorld(new THREE.Vector3(fruit.baseX, fruit.baseY, fruit.baseZ));
       const viewAspect = camera.aspect || 1.6;
-      const fitH = (CARD_H * 1.7) / (2 * TAN_HALF_FOV);
-      const fitW = (CARD_W * 1.22) / (2 * TAN_HALF_FOV * viewAspect);
+      const size = fruit.size;
+      const fitH = (size * 2.65) / (2 * TAN_HALF_FOV);
+      const fitW = (size * 1.85) / (2 * TAN_HALF_FOV * viewAspect);
       const dist = THREE.MathUtils.clamp(
         Math.max(fitH, fitW),
         controls.minDistance + 0.4,
@@ -1624,10 +821,10 @@ export function GenealogicalTree3D({
       const visW = visH * viewAspect;
       const viewW = container.clientWidth || 1000;
       const isNarrow = viewW < 640;
-      const liftFrac = isNarrow ? 0.15 : 0.06;
+      const liftFrac = isNarrow ? 0.16 : 0.1;
       let shiftX = 0;
       if (!isNarrow) {
-        const cardPx = (CARD_W / visW) * viewW;
+        const cardPx = (size / visW) * viewW;
         const inspectorRight = 24 + Math.min(384, viewW - 48);
         const desiredCenter = Math.max(viewW / 2, inspectorRight + 16 + cardPx / 2);
         const maxCenter = Math.max(viewW / 2, viewW - 72 - cardPx / 2);
@@ -1656,6 +853,7 @@ export function GenealogicalTree3D({
     // Pointer interaction
     // ---------------------------------------------------------------------------------------------
     const raycaster = new THREE.Raycaster();
+    raycaster.layers.enable(1);
     const mouse = new THREE.Vector2();
     let hoveredFruit: FruitEntry | null = null;
     const pressInfo = { x: 0, y: 0, time: 0, pointerId: -1, active: false };
@@ -1671,7 +869,7 @@ export function GenealogicalTree3D({
       setNdcFromClient(mouse, clientX, clientY);
       camera.updateMatrixWorld();
       raycaster.setFromCamera(mouse, camera);
-      const meshes = fruitsRef.current.map((f) => f.mesh);
+      const meshes = fruitsRef.current.map((f) => f.frame.hitMesh);
       const hits = raycaster.intersectObjects(meshes, false);
       if (hits.length > 0) {
         const idx = hits[0].object.userData?.fruitIndex;
@@ -1889,38 +1087,47 @@ export function GenealogicalTree3D({
       goldenCanopyLight.intensity = 1.85 + Math.sin(time * 1.3) * 0.22;
       heartCoreLight.intensity = 1.65 + Math.sin(time * 1.6) * 0.22;
 
-      livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.012;
-      livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.008;
-      livingTreeGroup.rotation.y = Math.sin(time * 0.42) * 0.01;
+      livingTreeGroup.rotation.z = Math.sin(time * 0.75) * 0.008;
+      livingTreeGroup.rotation.x = Math.cos(time * 0.58) * 0.005;
+      livingTreeGroup.rotation.y = Math.sin(time * 0.42) * 0.007;
 
-      canopyGroup.rotation.z = Math.sin(time * 0.95 + 0.4) * 0.006;
-      canopyGroup.position.y = Math.sin(time * 1.25) * 0.025;
-
-      // Pollen drifts upward with a soft side-to-side flutter and recycles at the crown top
+      // Pollen drifts upward through the crown and recycles above the new canopy
       for (let i = 0; i < sparkCount; i++) {
         const iy = i * 3 + 1;
         sparkPos[iy] += sparkSpeed[i] * dt;
         sparkPos[i * 3] += Math.sin(elapsed * 0.7 + sparkPhase[i]) * 0.18 * dt;
-        if (sparkPos[iy] > 47) {
-          sparkPos[iy] = 0.4;
-          sparkPos[i * 3] = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 24);
+        if (sparkPos[iy] > TREE_WORLD_HEIGHT + 1.2) {
+          sparkPos[iy] = 0.5;
+          sparkPos[i * 3] = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * TREE_WORLD_HEIGHT * 0.42);
         }
       }
       sparkPosAttr.needsUpdate = true;
 
-      if (soulWebLinesRef.current) {
-        const mat = soulWebLinesRef.current.material as THREE.LineBasicMaterial;
-        mat.opacity = 0.28 + Math.sin(time * 2.2) * 0.09;
-      }
-
-      // Portrait cards: gentle bob + eased hover lift/scale
+      // Fruits: stem, spring-open frame, portrait fade, breeze damped while focused
+      const nowMs = performance.now();
+      const focusIdx = activeFruitIndexRef.current;
       const hoverLerp = 1 - Math.exp(-dt * 14);
+      const selectLerp = 1 - Math.exp(-dt * 8);
       fruitsRef.current.forEach((f) => {
+        const elapsedGrow = nowMs - f.growStart - f.growDelay;
+        if (elapsedGrow > 1400) grownFruitIdsRef.current.add(f.member.id);
+        const growth = evaluateFruitGrowth(elapsedGrow);
+        const selected = f.fruitIndex === focusIdx;
+        f.selectedMix += ((selected ? 1 : 0) - f.selectedMix) * selectLerp;
         f.hoverMix += ((f.isHovered ? 1 : 0) - f.hoverMix) * hoverLerp;
-        const ph = f.baseX * 0.28 + f.baseY * 0.18;
-        const bob = Math.sin(time * 1.35 + ph) * 0.03 * (1 - f.hoverMix);
-        f.mesh.position.set(f.baseX, f.baseY + bob, f.baseZ + 0.35 * f.hoverMix);
-        f.mesh.scale.setScalar(1 + 0.09 * f.hoverMix);
+        const emphasis = Math.max(f.hoverMix, f.selectedMix * 0.85);
+        f.frame.stem.scale.setScalar(Math.max(0.001, growth.stem));
+        f.frame.bloom.scale.setScalar(Math.max(0.001, growth.bloom * (1 + 0.08 * emphasis)));
+        f.frame.bloom.rotation.z = growth.spin * (1 - emphasis);
+        const swayDamp = 1 - Math.max(emphasis, selected ? 0.8 : 0);
+        const amp = 0.045 * swayDamp;
+        f.frame.sway.rotation.z = Math.sin(time * 0.85 + f.phase) * amp;
+        f.frame.sway.rotation.x = Math.cos(time * 0.67 + f.phase * 1.3) * amp * 0.65;
+        const gate = f.photoReady ? growth.photoGate : 0;
+        f.photoMix += (gate - f.photoMix) * (1 - Math.exp(-dt * 6));
+        f.frame.photoMat.opacity = f.photoMix;
+        f.frame.labelMat.opacity = Math.min(1, Math.max(0, growth.bloom));
+        f.frame.barkMat.emissiveIntensity = 0.14 + f.hoverMix * 0.55 + f.selectedMix * 0.42;
       });
 
       renderer.render(scene, camera);
@@ -1979,15 +1186,21 @@ export function GenealogicalTree3D({
           m.dispose();
         });
       });
-      Object.values(pbr).forEach((t) => t.dispose());
+      dracoLoader.dispose();
+      if (fruitTemplateRef.current) {
+        disposeFruitTemplate(fruitTemplateRef.current);
+        fruitTemplateRef.current = null;
+      }
+      bokehTex.dispose();
+      groundShadowTex.dispose();
       loadedExternalTextures.forEach((t) => t.dispose());
       envRT.dispose();
       pmremGenerator.dispose();
       scene.clear();
 
       fruitsRef.current = [];
-      soulWebLinesRef.current = null;
       soulNetworkGroupRef.current = null;
+      canopyFieldRef.current = null;
       canopyGroupRef.current = null;
       sceneRef.current = null;
       cameraRef.current = null;
@@ -2000,110 +1213,87 @@ export function GenealogicalTree3D({
     };
   }, [flyToFruit, computeTreeCameraFrame]);
 
-  // Rebuild fruit cards whenever family members or guardian change
+  // Sprout a fruit-frame whenever the family, the guardian or the loaded canopy changes.
   useEffect(() => {
     const group = soulNetworkGroupRef.current;
-    if (!group) return;
+    const template = fruitTemplateRef.current;
+    const field = canopyFieldRef.current;
+    if (!group || !template || !field || treeEpoch === 0) return;
 
-    // Clean previous
-    fruitsRef.current.forEach((f) => {
-      group.remove(f.mesh);
-      f.mesh.geometry.dispose();
-      const mat = f.mesh.material as THREE.MeshBasicMaterial;
-      mat.map?.dispose();
-      mat.dispose();
-    });
+    fruitsRef.current.forEach((f) => disposeFruitFrame(f.frame));
     fruitsRef.current = [];
 
-    if (soulWebLinesRef.current) {
-      group.remove(soulWebLinesRef.current);
-      soulWebLinesRef.current.geometry.dispose();
-      (soulWebLinesRef.current.material as THREE.Material).dispose();
-      soulWebLinesRef.current = null;
-    }
-
-    const positions = computeGenealogicalCardPositions(activeFamily, guardianKeyId, 1.0);
-    const twigPoints: number[] = [];
-    const twigColors: number[] = [];
-    const colWood = new THREE.Color(0xb48148);
-    const colGold = new THREE.Color(0xd4af37);
-
-    const addTwig = (v0: THREE.Vector3, v1: THREE.Vector3) => {
-      twigPoints.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z);
-      twigColors.push(colWood.r, colWood.g, colWood.b, colGold.r, colGold.g, colGold.b);
-    };
+    const anchors = placeFruitAnchors(activeFamily, guardianKeyId, field);
+    const established = activeFamily.some((member) => grownFruitIdsRef.current.has(member.id));
+    let freshOrdinal = 0;
 
     for (let idx = 0; idx < activeFamily.length; idx++) {
       const member = activeFamily[idx];
-      const pos = positions[idx];
-      if (!pos) continue;
-
+      const anchor = anchors[idx];
+      if (!member || !anchor) continue;
       const isGuardian = guardianKeyId === member.id || Boolean(member.isGuardian);
-      const { mesh } = createGenealogicalCardMesh(member, idx, isGuardian, pos);
-      group.add(mesh);
-
-      fruitsRef.current.push({
-        mesh,
+      const alreadyGrown = grownFruitIdsRef.current.has(member.id);
+      const entry: FruitEntry = {
+        frame: undefined as unknown as FruitFrame,
         member,
         fruitIndex: idx,
-        baseX: pos.x,
-        baseY: pos.y,
-        baseZ: pos.z,
+        baseX: anchor.x,
+        baseY: anchor.y,
+        baseZ: anchor.z,
+        phase: idx * 0.73,
         isHovered: false,
         hoverMix: 0,
+        selectedMix: 0,
         isGuardian,
+        size: anchor.size,
+        growStart: alreadyGrown ? performance.now() - 8000 : performance.now(),
+        growDelay: alreadyGrown ? 0 : established ? 80 + freshOrdinal++ * 150 : anchor.delayMs,
+        photoReady: !member.avatarUrl,
+        photoMix: 0,
+      };
+      const frame = createFruitFrame(template, member, isGuardian, idx, anchor.size, anisotropyRef.current, () => {
+        entry.photoReady = true;
       });
-
-      const currentTier = pos.item?.tierInfo?.tier ?? 3;
-      const cardHalfH = 1.12;
-      if (currentTier === 0 || activeFamily.length === 1) {
-        addTwig(new THREE.Vector3(pos.x * 0.4, 3.2, pos.z - 0.25), new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15));
-      } else {
-        const lowerTier = positions.filter((lp) => lp && lp.item?.tierInfo?.tier === currentTier - 1);
-        if (lowerTier.length > 0) {
-          let nearest = lowerTier[0];
-          let minDist = Infinity;
-          lowerTier.forEach((lp) => {
-            const d = Math.hypot(lp.x - pos.x, lp.y - pos.y);
-            if (d < minDist) {
-              minDist = d;
-              nearest = lp;
-            }
-          });
-          addTwig(
-            new THREE.Vector3(nearest.x, nearest.y + cardHalfH, nearest.z - 0.15),
-            new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15)
-          );
-        } else {
-          addTwig(new THREE.Vector3(pos.x * 0.4, 3.2, pos.z - 0.25), new THREE.Vector3(pos.x, pos.y - cardHalfH, pos.z - 0.15));
-        }
+      const yaw = fruitYaw(anchor.x, anchor.z);
+      frame.root.position.copy(fruitHinge(anchor, yaw, anchor.size));
+      frame.root.rotation.y = yaw;
+      if (alreadyGrown) {
+        frame.stem.scale.setScalar(1);
+        frame.bloom.scale.setScalar(1);
+        frame.labelMat.opacity = 1;
+        if (entry.photoReady) frame.photoMat.opacity = 1;
+        entry.photoMix = entry.photoReady ? 1 : 0;
       }
+      entry.frame = frame;
+      group.add(frame.root);
+      fruitsRef.current.push(entry);
     }
 
-    if (twigPoints.length > 0) {
-      const twigGeo = new THREE.BufferGeometry();
-      twigGeo.setAttribute('position', new THREE.Float32BufferAttribute(twigPoints, 3));
-      twigGeo.setAttribute('color', new THREE.Float32BufferAttribute(twigColors, 3));
-      const twigMat = new THREE.LineBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.38,
-        depthWrite: false,
-      });
-      const lines = new THREE.LineSegments(twigGeo, twigMat);
-      group.add(lines);
-      soulWebLinesRef.current = lines;
+    if (
+      activeFruitIndexRef.current !== null &&
+      (activeFruitIndexRef.current < 0 || activeFruitIndexRef.current >= fruitsRef.current.length)
+    ) {
+      activeFruitIndexRef.current = null;
+      setActiveFruitIndex(null);
     }
 
     if (initialFocusMemberId) {
       const targetIdx = activeFamily.findIndex((m) => m.id === initialFocusMemberId);
       if (targetIdx !== -1) {
-        const focusTimer = setTimeout(() => flyToFruit(targetIdx), 250);
-        return () => clearTimeout(focusTimer);
+        const focusTimer = setTimeout(() => flyToFruit(targetIdx), 280);
+        return () => {
+          clearTimeout(focusTimer);
+          fruitsRef.current.forEach((f) => disposeFruitFrame(f.frame));
+          fruitsRef.current = [];
+        };
       }
     }
-    return undefined;
-  }, [activeFamily, guardianKeyId, initialFocusMemberId, flyToFruit]);
+
+    return () => {
+      fruitsRef.current.forEach((f) => disposeFruitFrame(f.frame));
+      fruitsRef.current = [];
+    };
+  }, [activeFamily, guardianKeyId, initialFocusMemberId, flyToFruit, treeEpoch]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -2181,6 +1371,13 @@ export function GenealogicalTree3D({
               'radial-gradient(ellipse 70% 60% at 32% 28%, rgba(255, 224, 150, 0.14) 0%, rgba(255, 210, 130, 0.04) 48%, rgba(12, 20, 12, 0.16) 100%)',
           }}
         />
+        {treeEpoch === 0 && (
+          <div className="pointer-events-none absolute inset-0 z-[12] flex items-center justify-center">
+            <div className="rounded-full border border-white/15 bg-slate-950/55 px-4 py-2 text-xs font-semibold text-amber-100 shadow-lg backdrop-blur-md">
+              Cultivando a árvore…
+            </div>
+          </div>
+        )}
 
         {/* Clean Single-Row Responsive Header Bar (frosted glass pills over bright sunlit sky) */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-3 px-4 sm:px-6 pt-4">
@@ -2204,7 +1401,7 @@ export function GenealogicalTree3D({
               />
             </div>
             <p className="hidden lg:block text-[11px] text-slate-200/85 mt-0.5 leading-snug">
-              Clique em qualquer retrato para aproximar e explorar quem veio antes e depois.
+              Clique em qualquer fruta-quadro para aproximar e ver o rosto de quem veio antes e depois.
             </p>
           </div>
 
@@ -2485,8 +1682,8 @@ export function GenealogicalTree3D({
           }`}
         >
           <Hand className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          <span className="hidden lg:inline">Arraste para explorar • Role para aproximar • Clique num retrato</span>
-          <span className="lg:hidden">Arraste • Pinça/roda para zoom • Toque num retrato</span>
+          <span className="hidden lg:inline">Arraste para explorar • Role para aproximar • Clique numa fruta</span>
+          <span className="lg:hidden">Arraste • Pinça/roda para zoom • Toque numa fruta</span>
         </div>
 
         {/* Legend */}
